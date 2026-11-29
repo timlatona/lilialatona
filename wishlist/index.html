@@ -164,8 +164,11 @@
   .storesel.on::after { color: var(--bg); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  .stats { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 6px 2px 18px; }
-  .stats .count { margin-right: 8px; }
+  .stats { display: flex; flex-direction: column; gap: 6px; margin: 6px 2px 14px; }
+  .statline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  .statline:not(:has(> :not([hidden]))) { display: none; }
+  .stats .storesel select { max-width: 12rem; text-overflow: ellipsis; }
+  .newpill { margin: 0; }
   .stats .count { font-family: var(--display); font-size: 1.25rem; font-weight: 700; }
   .stats .hint { color: var(--muted); font-size: .88rem; }
 
@@ -231,7 +234,7 @@
   .import p { margin: 0; }
   .sizes-btn {
     width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer;
-    margin: 4px 0 16px; padding: 10px 14px; border-radius: 14px;
+    margin: 4px 0 10px; padding: 10px 14px; border-radius: 14px;
     background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm); transition: border-color .2s;
   }
   .sizes-btn:hover { border-color: var(--muted); }
@@ -297,6 +300,20 @@
   .favrow .fa { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
   .favrow.open .fa { color: var(--muted); font-weight: 400; }
   .favrow input { flex: 1; min-width: 0; }
+  .quickrow { display: flex; gap: 10px; margin: 4px 0 10px; }
+  .quickrow .sizes-btn { flex: 1 1 0; min-width: 0; margin: 0; }
+  /* with two buttons side by side, trim them so both fit */
+  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn { padding: 10px 10px; gap: 8px; }
+  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn .chev { display: none; }
+  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn .ico { font-size: 1.15rem; }
+  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn b { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tidybar { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--surface)), var(--surface)); }
+  .tidybar .ico { font-size: 1.3rem; flex: none; }
+  .tidybar .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tidybar b { font-family: var(--display); font-weight: 600; font-size: .98rem; }
+  .tidybar small { color: var(--muted); font-size: .8rem; }
+  .tidybar .tidybtns { display: flex; gap: 6px; flex: none; }
   .shareopts { display: flex; flex-direction: column; gap: 8px; }
   #shareText { width: 100%; min-height: 220px; font: .92rem/1.5 var(--sans); resize: vertical; }
   #shareDlg .actions { flex-wrap: wrap; }
@@ -554,11 +571,13 @@
   <section id="list" hidden>
     <div class="toolbar">
       <div class="seg" id="chips" role="group" aria-label="Show items for"></div>
-      <label class="storesel" id="storeWrap" hidden>
-        <span class="sr">Store</span>
-        <select id="storeFilter" aria-label="Filter by store"></select>
-      </label>
     </div>
+    <button id="askRow" class="sizes-btn" type="button" hidden>
+      <span class="ico" aria-hidden="true">✨</span>
+      <span class="txt"><b id="askRowTitle"></b><small id="askRowQ"></small></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </button>
+
     <section id="askPanel" class="panel import ask" hidden>
       <form id="askForm">
         <p class="askkicker" id="askKicker"></p>
@@ -571,14 +590,12 @@
       </form>
     </section>
 
-    <section id="tidyPanel" class="panel import" hidden>
-      <div>
-        <h2>Tidy up categories</h2>
-        <p class="muted" id="tidyText"></p>
-      </div>
+    <section id="tidyPanel" class="tidybar" hidden>
+      <span class="ico" aria-hidden="true">🧹</span>
+      <span class="txt"><b>Tidy up</b><small id="tidyText"></small></span>
       <div class="tidybtns">
-        <button id="tidyKeep" class="btn ghost" type="button">Keep as is</button>
-        <button id="tidyBtn" class="btn primary" type="button">Review</button>
+        <button id="tidyKeep" class="btn small ghost" type="button">Keep as is</button>
+        <button id="tidyBtn" class="btn small primary" type="button">Review</button>
       </div>
     </section>
 
@@ -590,21 +607,32 @@
       <button id="importBtn" class="btn primary" type="button">Add them to the list</button>
     </section>
 
-    <button id="profileCard" class="sizes-btn" type="button" hidden>
-      <span class="ico" aria-hidden="true">👗</span>
-      <span class="txt"><b>Sizes &amp; favorites</b><small id="sizesPreview"></small></span>
-      <span class="chev" aria-hidden="true">›</span>
-    </button>
+    <div class="quickrow">
+      <button id="profileCard" class="sizes-btn" type="button" hidden>
+        <span class="ico" aria-hidden="true">👗</span>
+        <span class="txt"><b>Sizes &amp; favorites</b><small id="sizesPreview"></small></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
 
-    <button id="trackerBtn" class="sizes-btn tracker-btn" type="button" hidden>
-      <span class="ico" aria-hidden="true">🧾</span>
-      <span class="txt"><b>Gift tracker</b><small id="trackerPreview"></small></span>
-      <span class="chev" aria-hidden="true">›</span>
-    </button>
+      <button id="trackerBtn" class="sizes-btn tracker-btn" type="button" hidden>
+        <span class="ico" aria-hidden="true">🧾</span>
+        <span class="txt"><b>Gift tracker</b><small id="trackerPreview"></small></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
+    </div>
 
     <div class="stats">
-      <div><span class="count" id="count"></span> <button id="newPill" class="newpill" type="button" aria-pressed="false" hidden></button> <span class="hint" id="intro"></span></div>
-      <label class="switch" id="hideTakenWrap"><input type="checkbox" id="hideTaken"> Hide taken</label>
+      <div class="statline">
+        <span class="count" id="count"></span>
+        <label class="storesel" id="storeWrap" hidden>
+          <span class="sr">Store</span>
+          <select id="storeFilter" aria-label="Filter by store"></select>
+        </label>
+      </div>
+      <div class="statline">
+        <button id="newPill" class="newpill" type="button" aria-pressed="false" hidden></button>
+        <label class="switch" id="hideTakenWrap"><input type="checkbox" id="hideTaken"> Hide taken</label>
+      </div>
     </div>
     <div id="items" class="grid"></div>
     <div id="empty" class="empty" hidden></div>
@@ -820,9 +848,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.28',
+  number: '1.29',
   date: 'Nov 23',
-  whatsNew: 'Filter by store, for when a lot of things come from the same place.',
+  whatsNew: 'A tidier top of the page, so the list starts higher up.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
@@ -1223,11 +1251,8 @@ function setupChrome() {
   $('hideTakenWrap').hidden = me.surprise;
   $('hideTaken').checked = store('wishlist.hideTaken') === '1';
   $('subtitle').textContent = me.surprise
-    ? `Hi ${me.name}! Add anything you're hoping for.`
-    : `Hi ${me.name}! Mark what you're getting so nobody doubles up.`;
-  $('intro').textContent = me.surprise
-    ? "You won't see who's getting what. It's a surprise!"
-    : "Lilia can't see what's been taken.";
+    ? `Hi ${me.name}! Add anything you're hoping for. You won't see who's getting what.`
+    : `Hi ${me.name}! Mark what you're getting so nobody doubles up. Lilia can't see what's taken.`;
 
   chipSig = '';
   refreshCats();
@@ -1404,8 +1429,8 @@ function render() {
 
   const open = all.filter((it) => it.idea || !it.claim).length;
   $('count').textContent = showClaims
-    ? `${all.length} wish${all.length === 1 ? '' : 'es'} · ${open} still up for grabs`
-    : `${all.length} wish${all.length === 1 ? '' : 'es'} on your list`;
+    ? `${all.length} wish${all.length === 1 ? '' : 'es'} · ${open} open`
+    : `${all.length} wish${all.length === 1 ? '' : 'es'}`;
   const pill = $('newPill');
   pill.hidden = !fresh.length;
   if (fresh.length) {
@@ -1500,15 +1525,21 @@ function nextFavQuestion() {
   const skipped = skippedFavs();
   return open.find((q) => !skipped.includes(q.key)) || open[0];
 }
+// Collapsed to one small row until she taps it; once open it stays open for the second question.
+let askOpen = false;
 function renderAsk() {
-  const panel = $('askPanel');
+  const panel = $('askPanel'), row = $('askRow');
   const n = favToday();
   const q = me && me.surprise && profile && !profileDenied && n < FAV_PER_DAY ? nextFavQuestion() : null;
-  panel.hidden = !q;
-  if (!q) return;
-  $('askKicker').textContent = `✨ Today's questions · ${n + 1} of ${FAV_PER_DAY}`;
+  row.hidden = !q || askOpen;
+  panel.hidden = !q || !askOpen;
+  if (!q) { askOpen = false; return; }
+  const title = `Today's questions · ${n + 1} of ${FAV_PER_DAY}`;
+  $('askKicker').textContent = `✨ ${title}`;
+  $('askRowTitle').textContent = title; $('askRowQ').textContent = q.q;
   if (panel.dataset.key !== q.key) { panel.dataset.key = q.key; $('askQ').textContent = q.q; $('askA').value = ''; }
 }
+$('askRow').addEventListener('click', () => { askOpen = true; renderAsk(); if (!touch) $('askA').focus(); });
 $('askForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const key = $('askPanel').dataset.key, a = $('askA').value.trim().slice(0, 80);
@@ -2122,7 +2153,7 @@ function renderTidy() {
   if (!me || !me.owner) { panel.hidden = true; return; }
   const n = tidyItems().filter((it) => guessCategory(it)).length;
   panel.hidden = n === 0;
-  if (n) $('tidyText').textContent = `${n} thing${n === 1 ? '' : 's'} in Misc ${n === 1 ? 'looks like it belongs' : 'look like they belong'} somewhere else. Review ${n === 1 ? 'it' : 'them'}, then move ${n === 1 ? 'it' : 'them all'} in one tap.`;
+  if (n) $('tidyText').textContent = `${n} thing${n === 1 ? '' : 's'} in Misc`;
 }
 
 let tidyRows = [];
