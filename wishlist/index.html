@@ -153,6 +153,16 @@
   .switch input:checked { background: var(--pine); }
   .switch input:checked::after { transform: translateX(14px); }
   .toolbar .spacer { flex: 1; }
+  .storesel { position: relative; display: inline-flex; }
+  .storesel select {
+    appearance: none; -webkit-appearance: none; cursor: pointer; font: inherit; font-size: .86rem; font-weight: 500;
+    padding: 7px 30px 7px 14px; border-radius: 999px; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--line); box-shadow: var(--shadow-sm); max-width: 100%;
+  }
+  .storesel::after { content: "▾"; position: absolute; right: 12px; top: 50%; transform: translateY(-52%); pointer-events: none; color: var(--muted); font-size: .8rem; }
+  .storesel.on select { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .storesel.on::after { color: var(--bg); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   .stats { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 6px 2px 18px; }
   .stats .count { margin-right: 8px; }
@@ -544,6 +554,10 @@
   <section id="list" hidden>
     <div class="toolbar">
       <div class="seg" id="chips" role="group" aria-label="Show items for"></div>
+      <label class="storesel" id="storeWrap" hidden>
+        <span class="sr">Store</span>
+        <select id="storeFilter" aria-label="Filter by store"></select>
+      </label>
     </div>
     <section id="askPanel" class="panel import ask" hidden>
       <form id="askForm">
@@ -806,9 +820,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.27',
+  number: '1.28',
   date: 'Nov 23',
-  whatsNew: 'Sizes and favorites now live together, with a tab for each.',
+  whatsNew: 'Filter by store, for when a lot of things come from the same place.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
@@ -1002,6 +1016,8 @@ function store(key, value) {
 let me = null;            // { uid, email, name, owner, surprise }
 let items = {};
 let filter = store('wishlist.filter') || 'all';
+let storeFilter = store('wishlist.store') || 'all';   // a retailer key like "sephora.com"
+let storeSig = '';
 let profile = null;       // { text, imported: { deck2026: true } }
 
 // "New" and "Updated" tags: anything added or changed since this person last had the
@@ -1289,6 +1305,29 @@ const linkSet = (it) => linksOf(it).map((l) => l.href).sort().join('\n');
 function storeName(u) {
   try { return new URL(u).hostname.replace(/^(www|shop|m)\./, ''); } catch (e) { return ''; }
 }
+// Retailers: a link's site name, like "Sephora" for sephora.com. Known stores get their proper
+// spelling; any other site is shown by its name with a capital.
+const RETAILERS = {
+  'sephora.com': 'Sephora', 'ulta.com': 'Ulta', 'amazon.com': 'Amazon', 'target.com': 'Target', 'hollisterco.com': 'Hollister',
+  'pacsun.com': 'PacSun', 'kendrascott.com': 'Kendra Scott', 'inprintwetrust.co': 'In Print We Trust', 'owalalife.com': 'Owala',
+  'stanley1913.com': 'Stanley', 'lululemon.com': 'Lululemon', 'brandymelville.com': 'Brandy Melville', 'aerie.com': 'Aerie',
+  'ae.com': 'American Eagle', 'tjmaxx.com': 'TJ Maxx', 'dickssportinggoods.com': "Dick's", 'nike.com': 'Nike', 'adidas.com': 'Adidas',
+  'etsy.com': 'Etsy', 'walmart.com': 'Walmart', 'nordstrom.com': 'Nordstrom', 'urbanoutfitters.com': 'Urban Outfitters',
+  'anthropologie.com': 'Anthropologie', 'bathandbodyworks.com': 'Bath & Body Works', 'glossier.com': 'Glossier', 'tarte.com': 'Tarte',
+  'rhodeskin.com': 'Rhode', 'ouai.com': 'OUAI', 'amika.com': 'amika', 'tillys.com': "Tillys", 'garageclothing.com': 'Garage',
+  'johngalt.com': 'John Galt', 'johngaltstore.com': 'John Galt', 'ugg.com': 'UGG', 'uniqlo.com': 'Uniqlo', 'zara.com': 'Zara',
+};
+function retailerOf(href) {
+  let host = '';
+  try { host = new URL(href).hostname.toLowerCase(); } catch (e) { return null; }
+  const parts = host.split('.');
+  const key = parts.slice(-2).join('.');
+  const label = parts.length >= 2 ? parts[parts.length - 2] : host;
+  return { key, name: RETAILERS[key] || label.replace(/^\w/, (c) => c.toUpperCase()) };
+}
+// The retailers an item can be bought from (an item with links to two stores is under both).
+const retailersOf = (it) => [...new Map(linksOf(it).map((l) => retailerOf(l.href)).filter(Boolean).map((r) => [r.key, r])).values()];
+
 function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 
 const EMOJI = [
@@ -1303,6 +1342,34 @@ const EMOJI = [
 ];
 const emojiFor = (t) => (EMOJI.find(([re]) => re.test(t)) || [, '🎁'])[1];
 
+// The store dropdown: appears once the list has links to at least two stores. Counts follow the
+// category chosen above, so "Beauty" + "Sephora (5)" tells you what you'll get.
+function renderStoreFilter(all) {
+  const everyStore = new Map();
+  for (const it of all) for (const r of retailersOf(it)) everyStore.set(r.key, r.name);
+  const inCat = all.filter((it) => filter === 'all' || catOf(it) === filter);
+  const counts = new Map();
+  for (const it of inCat) for (const r of retailersOf(it)) counts.set(r.key, (counts.get(r.key) || 0) + 1);
+  if (storeFilter !== 'all' && !everyStore.has(storeFilter)) { storeFilter = 'all'; store('wishlist.store', 'all'); }
+  const wrap = $('storeWrap');
+  wrap.hidden = everyStore.size < 2;
+  if (wrap.hidden) return;
+  const opts = [...everyStore].map(([key, name]) => ({ key, name, n: counts.get(key) || 0 }))
+    .filter((o) => o.n > 0 || o.key === storeFilter)
+    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const sig = opts.map((o) => `${o.key}:${o.n}`).join('|') + '#' + storeFilter + '#' + inCat.length;
+  if (sig === storeSig) return;
+  storeSig = sig;
+  const sel = $('storeFilter');
+  sel.replaceChildren(new Option(`All stores (${inCat.length})`, 'all'), ...opts.map((o) => new Option(`${o.name} (${o.n})`, o.key)));
+  sel.value = storeFilter;
+  wrap.classList.toggle('on', storeFilter !== 'all');
+}
+$('storeFilter').addEventListener('change', (e) => {
+  storeFilter = e.target.value; store('wishlist.store', storeFilter); storeSig = '';
+  render();
+});
+
 function render() {
   if (!me) return;
   refreshCats();
@@ -1316,10 +1383,12 @@ function render() {
   const fresh = all.filter((it) => isNewItem(it) || isUpdatedItem(it));
   if (!fresh.length) showNewOnly = false;
 
+  renderStoreFilter(all);
   const list = every
     .filter((it) => !it.removed || (showClaims && held(it) && (isMine(it) || me.owner)))
     .filter((it) => !showNewOnly || isNewItem(it) || isUpdatedItem(it))
     .filter((it) => showNewOnly || filter === 'all' || catOf(it) === filter || attention(it))
+    .filter((it) => showNewOnly || storeFilter === 'all' || retailersOf(it).some((r) => r.key === storeFilter) || attention(it))
     .filter((it) => !(hideTaken && !it.idea && it.claim && it.claim.uid !== me.uid))
     .sort((a, b) => {
       if (attention(a) !== attention(b)) return attention(b) - attention(a);
