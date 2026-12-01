@@ -303,10 +303,25 @@
   .quickrow { display: flex; gap: 10px; margin: 4px 0 10px; }
   .quickrow .sizes-btn { flex: 1 1 0; min-width: 0; margin: 0; }
   /* with two buttons side by side, trim them so both fit */
-  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn { padding: 10px 10px; gap: 8px; }
-  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn .chev { display: none; }
-  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn .ico { font-size: 1.15rem; }
-  .quickrow:has(#profileCard:not([hidden])):has(#trackerBtn:not([hidden])) .sizes-btn b { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* with two buttons side by side, trim them so both fit */
+  .quickrow:has(> :not([hidden]) ~ :not([hidden])) .sizes-btn { padding: 10px 10px; gap: 8px; }
+  .quickrow:has(> :not([hidden]) ~ :not([hidden])) .sizes-btn .chev { display: none; }
+  .quickrow:has(> :not([hidden]) ~ :not([hidden])) .sizes-btn .ico { font-size: 1.15rem; }
+  .quickrow:has(> :not([hidden]) ~ :not([hidden])) .sizes-btn b { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nudge { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+    font-size: .9rem; font-weight: 600; background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--surface)), var(--surface)); }
+  .nudge > span:first-child { flex: 1; min-width: 0; }
+  .nudge[hidden], .nudge [hidden] { display: none; }
+  .nudgebtns { display: flex; gap: 6px; flex: none; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .revealbox { border-top: 1px dashed var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .revealbox p { margin: 2px 0 0; }
+  .revealbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .giftshead { margin: 8px 0 0; font: 600 .85rem var(--sans); color: var(--muted); }
+  .trow.faded { opacity: .65; }
+  .thankrow { cursor: pointer; align-items: flex-start; }
+  .thankrow input { width: 22px; height: 22px; accent-color: var(--pine); margin: 2px 0 0; flex: none; }
+  .thankrow.done .tt { text-decoration: line-through; opacity: .6; }
+  .thankrow input:disabled { cursor: default; }
   .tidybar { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow-sm);
     background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--surface)), var(--surface)); }
   .tidybar .ico { font-size: 1.3rem; flex: none; }
@@ -607,6 +622,14 @@
       <button id="importBtn" class="btn primary" type="button">Add them to the list</button>
     </section>
 
+    <div id="revealNudge" class="nudge" role="status" hidden>
+      <span id="revealNudgeText"></span>
+      <span class="nudgebtns">
+        <button id="revealNudgeGo" class="btn small primary" type="button" hidden>Open Gift tracker</button>
+        <button id="revealNudgeX" class="btn small ghost" type="button" aria-label="Dismiss">✕</button>
+      </span>
+    </div>
+
     <div class="quickrow">
       <button id="profileCard" class="sizes-btn" type="button" hidden>
         <span class="ico" aria-hidden="true">👗</span>
@@ -617,6 +640,12 @@
       <button id="trackerBtn" class="sizes-btn tracker-btn" type="button" hidden>
         <span class="ico" aria-hidden="true">🧾</span>
         <span class="txt"><b>Gift tracker</b><small id="trackerPreview"></small></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
+
+      <button id="giftsBtn" class="sizes-btn" type="button" hidden>
+        <span class="ico" aria-hidden="true">🎁</span>
+        <span class="txt"><b>Your gifts</b><small id="giftsPreview"></small></span>
         <span class="chev" aria-hidden="true">›</span>
       </button>
     </div>
@@ -748,6 +777,25 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
+<dialog id="giftsDlg" aria-labelledby="giftsTitle">
+  <div class="sheet">
+    <div>
+      <h2 id="giftsTitle">Your gifts 🎁</h2>
+      <p class="muted" id="giftsSummary"></p>
+    </div>
+    <div class="seg" id="giftsTabs" role="group" aria-label="Show">
+      <button class="chip" type="button" id="tabGifts" data-tab="gifts" aria-pressed="true">Gifts</button>
+      <button class="chip" type="button" id="tabThanks" data-tab="thanks" aria-pressed="false">Thank-yous</button>
+    </div>
+    <div id="paneGifts" class="trackerlist"></div>
+    <div id="paneThanks" class="trackerlist" hidden></div>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" id="giftsClose">Done</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="shareDlg" aria-labelledby="shareTitle">
   <div class="sheet">
     <div>
@@ -785,6 +833,13 @@
       <summary id="trackerOpenSummary"></summary>
       <ul id="trackerOpenList"></ul>
     </details>
+    <div class="revealbox" id="revealBox">
+      <div><b>Reveal to Lilia</b><p class="muted" id="revealText"></p></div>
+      <div class="revealbtns">
+        <button type="button" class="btn small" id="revealPreview">See what she'll see</button>
+        <button type="button" class="btn small primary" id="revealToggle"></button>
+      </div>
+    </div>
     <div class="actions">
       <button type="button" class="btn" id="trackerShare">Email list to Lilia…</button>
       <span class="spacer"></span>
@@ -848,9 +903,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.29',
+  number: '1.30',
   date: 'Nov 23',
-  whatsNew: 'A tidier top of the page, so the list starts higher up.',
+  whatsNew: 'Small improvements behind the scenes.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
@@ -1237,6 +1292,7 @@ function applyAuth(user) {
     refreshCats(); renderChips();
     renderProfile();
     renderAsk();
+    renderRevealUi();
     renderImport();
   }, () => { profile = null; profileDenied = true; renderProfile(); renderImport(); }));
 
@@ -1441,6 +1497,8 @@ function render() {
   }
 
   renderTrackerButton();
+  renderGiftsBtn();
+  renderRevealNudge();
   renderChips();
   renderTidy();
 
@@ -1590,6 +1648,131 @@ function renderFavList() {
     ...(me.owner && open.length ? [el('div', { className: 'favhead', textContent: 'Not answered yet' }), ...open.map((q) => favRow(q, true))] : []));
 }
 
+// ---------- the big reveal ----------
+// The surprise ends when the organizer presses Reveal (profile/reveal). Then Lilia gets a "Your gifts"
+// popup: who gave what, and a thank-you checklist (profile/thanks/<giver's uid>). Owners already write
+// profile/ and everyone on the list can read it, so there are no database rule changes.
+const ORGANIZER_LABEL = 'Dad';   // what Lilia calls the organizer, for "Ask Dad to reveal..."
+const REVEAL_WINDOW_DAYS = 10;   // how long after each date the reminders show (until the reveal)
+const REVEAL_NUDGES = [
+  { month: 11, day: 26, gifts: 'Christmas', over: 'Christmas is over' },
+  { month: 9, day: 19, gifts: 'birthday', over: 'Her birthday is over' },
+];
+const revealed = () => !!(profile && profile.reveal && profile.reveal.on);
+const thanked = (uid) => !!(profile && profile.thanks && profile.thanks[uid]);
+
+// Within a few days after Dec 26 and Oct 19: a reminder for Lilia to ask the organizer, and for the
+// organizer to reveal. Only while nothing has been revealed.
+function revealNudge() {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (const n of REVEAL_NUDGES) for (const y of [now.getFullYear(), now.getFullYear() - 1]) {
+    const days = Math.round((today - new Date(y, n.month, n.day)) / 864e5);
+    if (days >= 0 && days < REVEAL_WINDOW_DAYS) return { key: `${y}-${n.gifts}`, ...n };
+  }
+  return null;
+}
+function renderRevealNudge() {
+  const row = $('revealNudge');
+  const who = !me ? null : me.surprise ? 'lilia' : canTrack() ? 'organizer' : null;
+  const n = who && profile && !revealed() ? revealNudge() : null;
+  const key = n ? `${n.key}:${who}` : '';
+  row.hidden = !n || store('wishlist.nudgeOff') === key;
+  if (row.hidden) return;
+  row.dataset.key = key;
+  $('revealNudgeText').textContent = who === 'lilia'
+    ? `🎁 The ${n.gifts} gifts are in! Ask ${ORGANIZER_LABEL} to reveal who gave what.`
+    : `🎁 ${n.over}. Ready to show Lilia who gave what?`;
+  $('revealNudgeGo').hidden = who !== 'organizer';
+}
+$('revealNudgeX').addEventListener('click', () => { store('wishlist.nudgeOff', $('revealNudge').dataset.key); $('revealNudge').hidden = true; });
+$('revealNudgeGo').addEventListener('click', () => { $('revealNudge').hidden = true; $('trackerBtn').click(); });
+
+function giftData() {
+  const rows = trackerRows();
+  const bought = rows.filter((r) => r.status === 'bought');
+  const planned = rows.filter((r) => r.status !== 'bought');
+  const byPerson = new Map();
+  for (const r of bought) { if (!byPerson.has(r.uid)) byPerson.set(r.uid, { uid: r.uid, who: r.who, rows: [] }); byPerson.get(r.uid).rows.push(r); }
+  return { bought, planned, people: [...byPerson.values()].sort((a, b) => a.who.localeCompare(b.who)) };
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function renderGiftsBtn() {
+  const btnEl = $('giftsBtn');
+  btnEl.hidden = !(me && me.surprise && revealed());
+  if (btnEl.hidden) return;
+  const g = giftData();
+  $('giftsPreview').textContent = g.bought.length ? `${plural(g.bought.length, 'gift', 'gifts')} from ${plural(g.people.length, 'person', 'people')}` : 'Nothing marked as bought yet';
+  if ($('giftsDlg').open) renderGifts();
+}
+// Everything the reveal needs to refresh when the profile data or the dialogs change.
+function renderRevealUi() {
+  renderGiftsBtn(); renderRevealNudge();
+  if ($('trackerDlg').open) renderTracker();
+  if ($('giftsDlg').open) renderGifts();
+}
+
+function giftRow(r, faded) {
+  return el('div', { className: 'trow' + (faded ? ' faded' : '') },
+    el('div', { className: 'th' }, r.image ? el('img', { src: r.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }) : document.createTextNode(emojiFor(r.title))),
+    el('div', { className: 'tx' },
+      el('div', { className: 'tt', textContent: r.title + (r.price ? ` · ${r.price}` : '') }),
+      el('div', { className: 'tn', textContent: `from ${r.who}${r.note ? ` · ${r.note}` : ''}` }),
+      r.removed ? el('span', { className: 'badge gone', textContent: 'You took this off your list' }) : null));
+}
+let giftsTab = 'gifts';
+function renderGifts() {
+  const g = giftData(), canTick = !!(me && me.surprise);
+  const done = g.people.filter((p) => thanked(p.uid)).length;
+  $('giftsSummary').textContent = g.bought.length ? `${plural(g.bought.length, 'gift', 'gifts')} from ${plural(g.people.length, 'person', 'people')}` : 'Nothing has been marked as bought yet.';
+  $('tabThanks').textContent = g.people.length ? `Thank-yous (${done} of ${g.people.length})` : 'Thank-yous';
+  const by = (a, b) => a.who.localeCompare(b.who) || a.title.localeCompare(b.title);
+  $('paneGifts').replaceChildren(
+    ...(g.bought.length ? [...g.bought].sort(by).map((r) => giftRow(r, false)) : [el('p', { className: 'muted', textContent: 'Nothing has been marked as bought yet.' })]),
+    ...(g.planned.length ? [el('div', { className: 'giftshead', textContent: 'Picked, but not marked as bought yet' }), ...[...g.planned].sort(by).map((r) => giftRow(r, true))] : []));
+  $('paneThanks').replaceChildren(...(g.people.length ? g.people.map((p) => {
+    const box = el('input', { type: 'checkbox', checked: thanked(p.uid), disabled: !canTick });
+    box.setAttribute('aria-label', `Thanked ${p.who}`);
+    box.addEventListener('change', async () => {
+      try { await (box.checked ? set(ref(db, `profile/thanks/${p.uid}`), { at: Date.now() }) : remove(ref(db, `profile/thanks/${p.uid}`))); }
+      catch (err) { box.checked = !box.checked; alert(`That didn't save (${err.code || err.message}).`); }
+    });
+    return el('label', { className: 'trow thankrow' + (thanked(p.uid) ? ' done' : '') }, box,
+      el('div', { className: 'tx' }, el('div', { className: 'tt', textContent: p.who }),
+        el('div', { className: 'tn', textContent: p.rows.map((r) => r.title).sort().join(', ') })));
+  }) : [el('p', { className: 'muted', textContent: 'Nobody to thank yet.' })]));
+  setGiftsTab(giftsTab);
+}
+function setGiftsTab(t) {
+  giftsTab = t;
+  $('paneGifts').hidden = t !== 'gifts'; $('paneThanks').hidden = t !== 'thanks';
+  $('tabGifts').setAttribute('aria-pressed', String(t === 'gifts')); $('tabThanks').setAttribute('aria-pressed', String(t === 'thanks'));
+}
+function openGifts() { giftsTab = 'gifts'; renderGifts(); $('giftsDlg').showModal(); }
+$('giftsBtn').addEventListener('click', () => { if (me && me.surprise && revealed()) openGifts(); });
+$('giftsTabs').addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) setGiftsTab(t.dataset.tab); });
+$('giftsClose').addEventListener('click', () => $('giftsDlg').close());
+$('giftsDlg').addEventListener('click', (e) => { if (e.target === $('giftsDlg')) $('giftsDlg').close(); });
+
+// The Reveal controls inside the organizer's Gift tracker.
+function renderRevealBox() {
+  const on = revealed();
+  $('revealText').textContent = on
+    ? `Lilia can see who gave what, since ${new Date(profile.reveal.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.`
+    : "Lilia can't see who gave what yet. Reveal when you're ready, like Dec 26 or the day after her birthday.";
+  $('revealToggle').textContent = on ? 'Hide again' : 'Reveal to Lilia';
+  $('revealToggle').className = 'btn small' + (on ? '' : ' primary');
+}
+$('revealPreview').addEventListener('click', () => { if (canTrack()) openGifts(); });
+$('revealToggle').addEventListener('click', async () => {
+  if (!canTrack()) return;
+  const on = revealed();
+  if (!confirm(on ? 'Hide the gifts from Lilia again?' : 'Show Lilia who gave her what? You can hide it again later.')) return;
+  try {
+    await (on ? remove(ref(db, 'profile/reveal')) : set(ref(db, 'profile/reveal'), { on: true, at: Date.now(), by: me.uid }));
+    toast(on ? 'Hidden again' : 'Revealed ✓');
+  } catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
+});
+
 // ---------- Gift tracker (organizer only) ----------
 const canTrack = () => !!me && ORGANIZER_EMAILS.includes(me.email);
 let trackerFilter = 'all';
@@ -1646,6 +1829,7 @@ function renderTracker() {
   $('trackerOpen').hidden = !open.length;
   $('trackerOpenSummary').textContent = `${open.length} top wish${open.length === 1 ? '' : 'es'} nobody has picked yet`;
   $('trackerOpenList').replaceChildren(...open.map((it) => el('li', { textContent: it.title })));
+  renderRevealBox();
 }
 
 $('trackerBtn').addEventListener('click', () => { if (!canTrack()) return; renderTracker(); $('trackerDlg').showModal(); });
