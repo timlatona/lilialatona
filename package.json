@@ -1,0 +1,11 @@
+{
+  "name": "lilialatona-site",
+  "private": true,
+  "description": "lilialatona.com is plain files on GitHub Pages. This package.json only exists to run the tests.",
+  "scripts": {
+    "test": "node tests/wishlist.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

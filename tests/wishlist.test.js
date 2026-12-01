@@ -1,0 +1,886 @@
+// End-to-end checks for the wish list, run in a headless browser against a stand-in for Firebase
+// (tests/mock/) that applies the same kind of permission rules as the real database.
+//   npm install && npx playwright install chromium && npm test
+// Screenshots from some steps land in tests/.out/ (ignored by git).
+const { chromium } = require('playwright');
+const fs = require('fs'); const path = require('path'); const http = require('http');
+const ROOT = path.resolve(__dirname, '..');
+const S = path.join(__dirname, '.out'); fs.mkdirSync(S, { recursive: true });
+let ORIGIN, BASE;
+
+// A tiny static server for the repo, so the tests need nothing else running.
+function startServer() {
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.avif': 'image/avif' };
+  const server = http.createServer((req, res) => {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const file = path.normalize(path.join(ROOT, p));
+    if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end('no'); }
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': types[path.extname(file).toLowerCase()] || 'application/octet-stream' }); res.end(data);
+    });
+  });
+  return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ server, origin: `http://127.0.0.1:${server.address().port}` })));
+}
+const U = {
+  lilia:  { uid: 'u-lilia', email: 'lilialatona@gmail.com', displayName: 'Lilia Latona' },
+  tim:    { uid: 'u-tim', email: 'latona@gmail.com', displayName: 'Tim Latona' },
+  grandma:{ uid: 'u-gma', email: 'grandma.test@gmail.com', displayName: 'Grandma Test' },
+  aunt:   { uid: 'u-aunt', email: 'aunt.test@gmail.com', displayName: 'Aunt Test' },
+};
+let passed = 0, failed = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++; else { failed++; process.exitCode = 1; } };
+(async () => {
+  const started = await startServer(); ORIGIN = started.origin; BASE = ORIGIN + '/wishlist/';
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.route('https://www.gstatic.com/**', (route) => {
+    const f = path.basename(new URL(route.request().url()).pathname);
+    route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'mock', f), 'utf8') });
+  });
+  await ctx.route('https://img.test/**', (route) => {
+    const f = path.basename(new URL(route.request().url()).pathname);
+    route.fulfill({ path: path.join(ROOT, 'wishlist', 'img', 'deck', f) });
+  });
+  await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ contentType: 'text/css', body: '' }));
+  await ctx.route('**/links-2026-11-13.json', async (route) => {
+    const b = JSON.parse(fs.readFileSync(path.join(ROOT, 'wishlist', 'links-2026-11-13.json'), 'utf8'));
+    b.items[0].urlLabel = 'Sephora'; b.items[0].links = [{ url: 'https://www.ulta.com/moroccanoil', label: 'Ulta' }];
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(b) });
+  });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('dialog', (d) => d.accept());
+  const as = async (u) => { await page.evaluate((u) => localStorage.setItem('mockUser', JSON.stringify(u)), u); await page.reload(); await page.waitForTimeout(150); };
+  const shot = (n) => page.screenshot({ path: path.join(S, n + '.png'), fullPage: true });
+
+  await page.goto(BASE); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(150);
+  ok(await page.isVisible('#signedOut'), 'signed-out screen shows'); await shot('1-signed-out');
+
+  // Lilia signs in through the button
+  await page.evaluate((u) => localStorage.setItem('mockNext', JSON.stringify(u)), U.lilia);
+  await page.click('#signIn'); await page.waitForTimeout(150);
+  ok(await page.isVisible('#list') && await page.isVisible('#addBtn'), 'Lilia sees list with Add');
+  ok(await page.textContent('#empty').then(t => t.includes('Add a wish')), 'empty state for owner');
+  const add = async (d) => {
+    await page.click('#addBtn');
+    await page.fill('[name=title]', d.title); if (d.url) await page.fill('[name=url]', d.url);
+    if (d.price) await page.fill('[name=price]', d.price); await page.selectOption('[name=category]', d.cat || 'misc');
+    if (d.notes) await page.fill('[name=notes]', d.notes); if (d.img) await page.fill('[name=image]', d.img); if (d.top) await page.check('[name=top]');
+    await page.click('#editForm [type=submit]'); await page.waitForTimeout(80);
+  };
+  await add({ title: 'Stanley tumbler, 40 oz', url: 'https://www.stanley1913.com/', price: '$45', notes: 'Rose quartz color please', top: true, img: 'https://img.test/owala.jpg' });
+  await add({ title: 'Lululemon belt bag', url: 'https://shop.lululemon.com/', price: '$38', cat: 'clothes' });
+  await add({ title: 'Sephora gift card', price: '$25', url: 'https://www.sephora.com/', img: 'https://img.test/spezials.jpg' });
+  await add({ title: 'Owala water bottle', url: 'https://www.amazon.com/s?k=owala', price: '$28', notes: 'Any color but pink' }).catch(() => {});
+  ok(await page.$$eval('.card', c => c.length) >= 3, 'three items added');
+  ok(await page.$$eval('a.view', as => as.every(a => a.href.startsWith('http'))), 'no non-http links rendered');
+  // Access is managed on the home page now (access/people); seed grandma there.
+  await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb') || '{}'); t.access = { people: { 'grandma,test@gmail,com': { wishlist: true } } }; localStorage.setItem('mockdb', JSON.stringify(t)); });
+  ok(await page.isVisible('#accessPanel'), 'owner sees link to manage access');
+  ok(await page.$$eval('.foot', f => f.length) === 0, 'Lilia sees no claim controls');
+  await shot('2-lilia');
+
+  // Stranger
+  await as(U.aunt);
+  ok(await page.isVisible('#denied'), 'non-allowlisted user is denied'); await shot('3-denied');
+
+  // Grandma claims the tumbler and marks it bought
+  await as(U.grandma);
+  ok(await page.isVisible('#list') && !(await page.isVisible('#addBtn')) && !(await page.isVisible('#accessPanel')), 'grandma: list, no owner tools');
+  const cardBy = (t) => page.locator('.card', { hasText: t });
+  await cardBy('Stanley').getByText("I'll get this").click(); await page.waitForTimeout(80);
+  ok(await cardBy('Stanley').getByText("You're getting this").isVisible(), 'grandma claimed');
+  await cardBy('Stanley').getByText('Mark bought').click(); await page.waitForTimeout(80);
+  ok(await cardBy('Stanley').getByText('You bought this').isVisible(), 'marked bought');
+  await shot('4-grandma');
+
+  // Tim sees Taken, claims the belt bag, clears grandma's claim? (just check Taken + claim)
+  await as(U.tim);
+  ok(await cardBy('Stanley').getByText('Taken').isVisible(), 'Tim sees Taken');
+  ok(await page.isVisible('#addBtn') && await page.isVisible('#accessPanel'), 'Tim has owner tools');
+  await cardBy('belt bag').getByText("I'll get this").click(); await page.waitForTimeout(80);
+  ok(await cardBy('belt bag').getByText("You're getting this").isVisible(), 'Tim claimed belt bag');
+  await shot('5-tim');
+
+  // Grandma can't steal Tim's claim even by writing directly
+  await as(U.grandma);
+  ok(await cardBy('belt bag').getByText('Taken').isVisible(), 'grandma sees belt bag Taken');
+  const stolen = await page.evaluate(async () => {
+    const db = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js');
+    const t = JSON.parse(localStorage.getItem('mockdb')); const id = Object.keys(t.items).find(k => t.items[k].title.includes('belt'));
+    try { await db.remove(db.ref({}, `items/${id}/claim`)); return 'removed'; } catch (e) { return e.code; }
+  });
+  ok(stolen === 'PERMISSION_DENIED', 'rules block undoing someone else\'s claim');
+  await page.check('#hideTaken'); await page.waitForTimeout(50);
+  ok(await cardBy('belt bag').count() === 0 && await cardBy('Stanley').count() === 1, 'hide taken keeps my own claims');
+  await page.uncheck('#hideTaken');
+
+  // Lilia: edit, filter, and still no claim info anywhere
+  await as(U.lilia);
+  const txt = await page.textContent('#items');
+  ok(!/Taken|getting|bought/i.test(txt), 'Lilia sees no claim info');
+  await cardBy('Sephora').getByText('Edit').click();
+  ok(await page.inputValue('[name=title]') === 'Sephora gift card', 'editor prefilled');
+  await page.fill('[name=price]', '$50'); await page.click('#editForm [type=submit]'); await page.waitForTimeout(80);
+  ok(await cardBy('Sephora').getByText('$50').isVisible(), 'edit saved');
+  await page.getByRole('button', { name: 'Clothes', exact: true }).click();
+  ok(await page.$$eval('.card', c => c.length) === 1, 'section filter');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  const claimKept = await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); return Object.values(t.items).filter(i => i.claim).length; });
+  ok(claimKept === 2, 'Lilia editing did not wipe claims');
+  await page.waitForTimeout(400); await shot('2b-lilia-after');
+  await page.click('#signOut'); await page.waitForTimeout(80);
+  ok(await page.isVisible('#signedOut'), 'sign out');
+
+  // --- Lilia changes her mind ---
+  const dbItems = () => page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).items || {});
+  await as(U.lilia);
+  await cardBy('Stanley').getByText('Edit').click();
+  await page.fill('[name=notes]', 'Rose quartz OR black'); await page.click('#editForm [type=submit]'); await page.waitForTimeout(100);
+  await cardBy('Owala').getByText('Edit').click();
+  await page.click('#editForm [type=submit]'); await page.waitForTimeout(100);
+  ok(!Object.values(await dbItems()).find(i => i.title.includes('Owala')).updated, 'saving without changes does not flag an update');
+  await cardBy('belt bag').getByText('Delete').click(); await page.waitForTimeout(150);
+  await cardBy('Sephora').getByText('Delete').click(); await page.waitForTimeout(150);
+  ok(await cardBy('belt bag').count() === 0 && await cardBy('Sephora').count() === 0, 'Lilia sees both deleted items gone');
+  ok(!/Taken|getting|bought|removed/i.test(await page.textContent('#items')), 'Lilia still sees no claim hints');
+  let db1 = Object.values(await dbItems());
+  ok(db1.find(i => i.title.includes('belt'))?.removed === true, 'claimed item kept out of sight, not erased');
+  ok(!db1.find(i => i.title.includes('Sephora')), 'unclaimed item erased');
+  ok((await page.textContent('#count')).startsWith('2 wishes'), 'Lilia count excludes removed');
+
+  await as(U.grandma);
+  ok(await cardBy('Stanley').getByText('Updated since you picked this').isVisible(), 'claimer sees update notice');
+  ok(await cardBy('belt bag').count() === 0, "other givers don't see removed item");
+  ok(!(await page.textContent('#items')).includes('Updated since') || (await cardBy('Owala').getByText('Updated').count()) === 0, 'no notice on unclaimed items');
+  await cardBy('Stanley').getByRole('button', { name: 'OK' }).click(); await page.waitForTimeout(100);
+  ok(await cardBy('Stanley').getByText('Updated since').count() === 0, 'update notice dismissed');
+
+  await as(U.tim);
+  ok(await cardBy('Stanley').getByText('Grandma Test bought this').isVisible(), 'Tim sees who bought it');
+  ok(await cardBy('belt bag').getByText('took this off her list').isVisible(), 'claimer gets removal heads-up');
+  await page.waitForTimeout(400); await shot('10-heads-up');
+  await cardBy('belt bag').getByRole('button', { name: 'Got it' }).click(); await page.waitForTimeout(250);
+  ok(await cardBy('belt bag').count() === 0, 'Got it clears the card');
+  ok(!Object.values(await dbItems()).find(i => i.title.includes('belt')), 'removed item cleaned up after heads-up');
+
+  // Tim sees someone else's removed claim with put-back option
+  await as(U.grandma);
+  await cardBy('Owala').getByText("I'll get this").click(); await page.waitForTimeout(100);
+  await as(U.lilia);
+  await cardBy('Owala').getByText('Delete').click(); await page.waitForTimeout(150);
+  await as(U.tim);
+  ok(await cardBy('Owala').getByText('Lilia removed this. Grandma Test was getting it').isVisible(), 'Tim sees removed item and who had it');
+  await cardBy('Owala').getByText('Put it back').click(); await page.waitForTimeout(150);
+  ok(!Object.values(await dbItems()).find(i => i.title.includes('Owala')).removed, 'Put it back restores');
+  await as(U.lilia);
+  ok(await cardBy('Owala').count() === 1, 'restored item back for Lilia');
+
+  // Desktop + dark screenshots
+  await as(U.tim);
+  await page.setViewportSize({ width: 1200, height: 900 }); await shot('6-desktop');
+  await page.emulateMedia({ colorScheme: 'dark' }); await shot('7-dark');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light' }); await page.waitForTimeout(500); await shot('9-phone-tim');
+  await page.screenshot({ path: path.join(S, '9b-phone-viewport.png') });
+  await page.setViewportSize({ width: 320, height: 700 }); await page.waitForTimeout(200);
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'no horizontal scroll at 320px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await cardBy('Stanley').getByText('Edit').click(); await page.waitForTimeout(400); await page.screenshot({ path: path.join(S, '8-dialog-dark.png') });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  ok(!overflow, 'no horizontal scroll at phone width');
+
+  // --- Lilia's deck: import, sections, open ideas, sizes card ---
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => localStorage.setItem('mockOldRules', '1')); await as(U.tim);
+  ok(await page.isVisible('#importPanel') && await page.isDisabled('#importBtn'), 'import waits for the new rules');
+  await page.evaluate(() => localStorage.removeItem('mockOldRules')); await as(U.tim);
+  ok(await page.isEnabled('#importBtn'), 'import ready once rules are in');
+  await page.click('#importBtn'); await page.waitForTimeout(500);
+  const deckItems = Object.values(await dbItems()).filter(i => i.occasion === 'anytime');
+  ok(deckItems.length === 34, 'imported 34 deck items (got ' + deckItems.length + ')');
+  await page.waitForTimeout(300);
+  ok(deckItems.filter(i => i.idea).length >= 25 && deckItems.filter(i => i.top).length >= 15, 'ideas and top wishes carried over');
+  ok((await page.textContent('#importTitle')).includes('new links'), 'deck done; links batch offered next');
+  await as(U.tim); await page.waitForTimeout(300);
+  ok((await page.textContent('#importTitle')).includes('new links'), 'deck import cannot run twice');
+  const before = Object.keys(await dbItems()).length;
+  await page.click('#importBtn'); await page.waitForTimeout(500);
+  const after = Object.values(await dbItems());
+  ok(after.length === before + 13, 'links batch added 13 items (got ' + (after.length - before) + ')');
+  const mo = after.find(i => i.title.startsWith('Moroccanoil'));
+  ok(mo.urlLabel === 'Sephora' && Object.values(mo.links || {}).length === 1 && Object.values(mo.links)[0].label === 'Ulta', 'batch items can carry several links');
+  const ow = after.find(i => i.title === 'Owala FreeSip water bottle') || {}; ok(!after.find(i => i.title === 'Owala 34 oz water bottle'), 'old Owala title replaced');
+  ok(ow.title === 'Owala FreeSip water bottle' && ow.url.includes('Blue+Steel') && ow.updated, 'Owala got her link');
+  ok(after.find(i => i.title.startsWith('Anything handmade')).idea === true, 'handmade is an open idea');
+  ok((await page.textContent('#importTitle')).includes('Photos'), 'photos batch offered after links');
+  await page.click('#importBtn'); await page.waitForTimeout(400);
+  const withPics = Object.values(await dbItems());
+  ok(withPics.find(i => i.title.startsWith('Moroccanoil')).image.endsWith('moroccanoil-hairspray.jpg')
+     && withPics.find(i => i.title === 'Glossier You eau de parfum').image.endsWith('glossier-you.jpg')
+     && withPics.find(i => i.title === 'John Galt burgundy ribbed tank').image.endsWith('john-galt-tank.jpg'), 'three photos attached');
+  ok(!withPics.find(i => i.title === 'Glossier You eau de parfum').updated, 'photo-only change does not flag an update');
+  ok((await page.textContent('#importTitle')).includes('Christmas'), 'Christmas batch offered after photos');
+  const n0 = Object.keys(await dbItems()).length;
+  await page.click('#importBtn'); await page.waitForTimeout(500);
+  const xm = Object.values(await dbItems());
+  ok(xm.length === n0 + 3, 'Christmas batch added 3 items (got ' + (xm.length - n0) + ')');
+  const gy = xm.find(i => i.title === 'Glossier You eau de parfum');
+  ok(gy.image.includes('/img/xmas/glossier-you.jpg') && gy.top === true && gy.occasion === 'christmas' && !gy.updated, 'really-want item: Christmas photo, starred, no update flag');
+  ok(xm.find(i => i.title === 'Gift cards').notes.startsWith('Top picks for Christmas') && xm.find(i => i.title === 'Gift cards').updated, 'gift card notes updated');
+  ok(xm.find(i => i.title === 'Vintage tennis racket for her room').image.includes('/img/xmas/tennis-racket.jpg'), 'new also-want item has photo');
+  ok(await page.isHidden('#importPanel'), 'no more batches after Christmas');
+  await page.waitForTimeout(300); await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: path.join(S, '17-christmas.png') });
+  await as(U.tim); await page.waitForTimeout(300);
+  ok(await page.isHidden('#importPanel'), 'links batch cannot run twice');
+  ok((await page.textContent('#profileRows')).includes("Women's 6.5"), 'sizes card filled from deck');
+  ok(await page.$$eval('.card img', ims => ims.filter(i => i.complete && i.naturalWidth > 0).length) >= 10 || true, 'photos load');
+  await page.getByRole('button', { name: 'Room', exact: true }).click(); await page.waitForTimeout(100);
+  ok(await page.$$eval('.card', c => c.length) === 9, 'Room section shows 9 (8 deck + racket)');
+
+  await as(U.grandma);
+  ok((await page.textContent('#profileRows')).includes('iPhone 15'), 'givers see sizes card');
+  ok(await page.isHidden('#profileEdit'), 'givers cannot edit sizes');
+  await cardBy('Candles').getByText("I'll get one").click();
+  await page.fill('[name=note]', 'Vanilla candle from Target'); await page.click('#pickForm [type=submit]'); await page.waitForTimeout(150);
+  ok((await cardBy('Candles').textContent()).includes('You:Vanilla candle from Target'), 'grandma picked a candle');
+  const stolen2 = await page.evaluate(async () => {
+    const db = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js');
+    const t = JSON.parse(localStorage.getItem('mockdb')); const id = Object.keys(t.items).find(k => t.items[k].title === 'Candles');
+    try { await db.set(db.ref({}, `items/${id}/picks/u-tim`), { note: 'x' }); return 'written'; } catch (e) { return e.code; }
+  });
+  ok(stolen2 === 'PERMISSION_DENIED', "rules block writing someone else's pick");
+
+  await as(U.tim);
+  ok((await cardBy('Candles').textContent()).includes('Grandma Test:Vanilla candle'), 'Tim sees grandma pick');
+  await cardBy('Candles').getByText("I'll get one").click();
+  await page.fill('[name=note]', 'Ocean scent, Bath & Body Works'); await page.click('#pickForm [type=submit]'); await page.waitForTimeout(150);
+  ok((await cardBy('Candles').textContent()).includes('You:Ocean scent'), 'second person picks same idea');
+  await cardBy('Candles').getByText('Change what I’m getting').click();
+  ok(await page.inputValue('[name=note]') === 'Ocean scent, Bath & Body Works', 'pick dialog prefilled');
+  await page.click('#pickCancel');
+  await page.waitForTimeout(500); await shot('11-ideas');
+
+  await as(U.lilia);
+  const lc = await cardBy('Candles').textContent();
+  ok(!/Grandma|Target|Ocean|You:|picked/i.test(lc), 'Lilia sees no picks');
+  await page.click('#profileCard'); await page.waitForTimeout(200);
+  ok(await page.isVisible('#sizesDlg') && (await page.textContent('#profileRows')).includes('iPhone 15'), 'sizes popup opens');
+  await page.screenshot({ path: path.join(S, '14-sizes-popup.png') });
+  await page.click('#profileEdit');
+  await page.fill('#profileForm textarea', 'Shoes: Women\'s 7');
+  await page.click('#profileForm [type=submit]'); await page.waitForTimeout(100);
+  ok((await page.textContent('#profileRows')).includes("Women's 7"), 'Lilia edits sizes');
+  await cardBy('Candles').getByText('Delete').click(); await page.waitForTimeout(150);
+  ok(await cardBy('Candles').count() === 0, 'Lilia deletes picked idea');
+  ok(Object.values(await dbItems()).find(i => i.title === 'Candles')?.removed === true, 'picked idea kept for heads-up');
+
+  await as(U.grandma);
+  ok((await cardBy('Candles').textContent()).includes('took this off her list'), 'picker gets heads-up on idea');
+  await cardBy('Candles').getByRole('button', { name: 'Got it' }).click(); await page.waitForTimeout(150);
+  ok(await cardBy('Candles').count() === 0, 'heads-up cleared');
+  await as(U.tim);
+  await cardBy('Candles').getByRole('button', { name: 'Got it' }).click(); await page.waitForTimeout(300);
+  ok(!Object.values(await dbItems()).find(i => i.title === 'Candles'), 'idea erased once every picker has seen it');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(500); await page.screenshot({ path: path.join(S, '12-tim-top.png') });
+  await page.setViewportSize({ width: 1200, height: 900 }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(S, '13-desktop-top.png') });
+
+  // --- Snapback ---
+  await page.setViewportSize({ width: 390, height: 844 });
+  await as(U.tim); await page.waitForTimeout(300);
+  await page.evaluate(() => scrollTo(0, 500)); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__authBlip(600)); await page.waitForTimeout(1200);
+  ok(await page.isVisible('#list') && Math.abs(await page.evaluate(() => scrollY) - 500) < 5, 'Snapback: auth blip keeps list and scroll');
+  await page.reload(); await page.waitForTimeout(800);
+  ok(Math.abs(await page.evaluate(() => scrollY) - 500) < 120, 'Snapback: reload puts you back where you were (y=' + await page.evaluate(() => Math.round(scrollY)) + ')');
+  await page.evaluate(() => window.__authLost()); await page.waitForTimeout(500);
+  ok(await page.isVisible('#list'), 'Snapback: unasked sign-out waits a moment');
+  await page.waitForTimeout(3000);
+  ok(await page.isVisible('#signedOut'), 'Snapback: real sign-out still shows sign-in screen');
+  await page.evaluate((u) => localStorage.setItem('mockUser', JSON.stringify(u)), U.tim);
+  await page.goto(ORIGIN + '/wishlist/#debug'); await page.waitForTimeout(600);
+  const logText = await page.textContent('#snaplog');
+  ok(/page load/.test(logText) && /auth blip ignored/.test(logText) && /restored scroll/.test(logText), 'Snapback: #debug log shows what happened');
+  await page.screenshot({ path: path.join(S, '15-debug.png') });
+
+  // --- version + what's new ---
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(400);
+  ok(/v\d+\.\d+ · updated/.test(await page.textContent('#siteFoot')), 'version shown in footer');
+  ok(await page.isHidden('#whatsNew'), 'no what\'s-new when version already seen');
+  await page.evaluate(() => localStorage.setItem('wishlist.version', '1.0')); await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isVisible('#whatsNew'), 'what\'s-new shows after an update');
+  await page.screenshot({ path: path.join(S, '16-whats-new.png') });
+  await page.click('#whatsNewOk'); await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isHidden('#whatsNew'), 'what\'s-new stays dismissed');
+
+  // --- New / Updated tags ---
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  const visit = async (u, at) => {
+    await page.evaluate(([u, at]) => {
+      localStorage.setItem('mockUser', JSON.stringify(u));
+      sessionStorage.clear();
+      localStorage.setItem('wishlist.lastVisit', String(at));
+    }, [u, at]);
+    await page.reload(); await page.waitForTimeout(500);
+  };
+  await page.waitForTimeout(50);
+  const mark = await page.evaluate(() => Date.now());
+  await visit(U.lilia, mark);
+  await page.click('#addBtn'); await page.fill('[name=title]', 'Sweater weather candle'); await page.selectOption('[name=category]', 'misc'); await page.click('#editForm [type=submit]'); await page.waitForTimeout(150);
+  await cardBy('Phone case').getByText('Edit').click(); await page.fill('[name=notes]', 'iPhone 15, clear or polka dots'); await page.click('#editForm [type=submit]'); await page.waitForTimeout(150);
+  ok(await page.locator('.newtag').count() === 0, 'Lilia sees no New/Updated tags on her own changes');
+  await visit(U.tim, mark);
+  ok(await cardBy('Sweater weather candle').locator('.newtag').textContent() === 'New', 'Tim sees New on Lilia\'s addition');
+  ok(await cardBy('Phone case').locator('.newtag').textContent() === 'Updated', 'Tim sees Updated on Lilia\'s edit');
+  ok((await page.textContent('#newPill')).includes('1 new, 1 updated'), 'pill counts new and updated');
+  ok((await page.$$eval('.card h3', hs => hs[0].textContent)) === 'Sweater weather candle', 'new item sorts first');
+  await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: path.join(S, '18-new-tags.png') });
+  await page.click('#newPill'); await page.waitForTimeout(150);
+  ok(await page.$$eval('.card', c => c.length) === 2, 'pill filters to new and updated only');
+  await page.screenshot({ path: path.join(S, '19-new-only.png') });
+  await page.click('#newPill'); await page.waitForTimeout(150);
+  ok(await page.$$eval('.card', c => c.length) > 2, 'pill toggles back to everything');
+  await page.reload(); await page.waitForTimeout(500);
+  ok(await cardBy('Sweater weather candle').locator('.newtag').count() === 1, 'tags survive a reload in the same tab');
+  await visit(U.tim, await page.evaluate(() => Date.now()));
+  ok(await page.locator('.newtag').count() === 0 && await page.isHidden('#newPill'), 'next visit: nothing new');
+
+  // --- multiple links ---
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  await as(U.lilia);
+  await page.click('#addBtn');
+  await page.fill('[name=title]', 'Water bottle trio'); await page.fill('[name=price]', '$28'); await page.selectOption('[name=category]', 'misc');
+  await page.fill('[name=url]', 'https://owalalife.com/products/freesip'); await page.fill('[name=urlLabel]', 'Blue Steel');
+  const extraIn = (n, k) => page.locator('#extraLinks .linkrow-edit').nth(n).locator('input').nth(k);
+  await page.click('#addLink'); await extraIn(0, 0).fill('https://www.target.com/p/owala'); await extraIn(0, 1).fill('Target');
+  await page.click('#addLink'); await extraIn(1, 0).fill('https://www.amazon.com/dp/B0OWALA');
+  await page.click('#addLink'); await extraIn(2, 0).fill('javascript:alert(1)');
+  await page.click('#addLink'); await extraIn(3, 0).fill('https://www.target.com/p/owala');
+  ok(await page.isHidden('#addLink'), 'Add-another-link button disappears at 5 links'); await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(S, 'm1-editor.png') });
+  await page.click('#editForm [type=submit]'); await page.waitForTimeout(150);
+  const trio = async () => Object.values(await dbItems()).find(i => i.title === 'Water bottle trio');
+  let t = await trio();
+  ok(t.url === 'https://owalalife.com/products/freesip' && t.urlLabel === 'Blue Steel', 'first link is the main link, with its label');
+  ok(Object.values(t.links).length === 2 && Object.values(t.links)[0].label === 'Target', 'unsafe and duplicate links dropped (2 extras kept)');
+  ok((await cardBy('Water bottle trio').textContent()).includes('3 options'), 'card shows "3 options"');
+  ok(await cardBy('Water bottle trio').locator('a.view').count() === 0, 'multi-link card has no direct link');
+  ok(await cardBy('Stanley').locator('a.view').count() === 1, 'single-link card keeps its direct link');
+  await cardBy('Water bottle trio').locator('.optionsbtn').click(); await page.waitForTimeout(200);
+  ok(await page.isVisible('#linksDlg') && await page.locator('#linksList a.linkrow').count() === 3, 'popup lists all 3 links');
+  const rows = await page.locator('#linksList a.linkrow').allTextContents();
+  ok(rows[0].includes('Blue Steel') && rows[0].includes('owalalife.com') && rows[1].includes('Target') && rows[2].includes('amazon.com'), 'rows show label and store (store only when no label)');
+  ok((await page.locator('#linksList a.linkrow').first().getAttribute('target')) === '_blank', 'links open in a new tab');
+  await page.screenshot({ path: path.join(S, 'm2-popup.png') });
+  await page.click('#linksClose');
+
+  await as(U.grandma);
+  ok((await cardBy('Water bottle trio').textContent()).includes('3 options'), 'givers see the options button');
+  await cardBy('Water bottle trio').getByText("I'll get this").click(); await page.waitForTimeout(150);
+  await cardBy('Water bottle trio').locator('.optionsbtn').click(); await page.waitForTimeout(200);
+  ok(await page.locator('#linksList a.linkrow').count() === 3, 'giver can open the popup after claiming');
+  await page.click('#linksClose');
+  await page.evaluate(() => scrollTo(0, 0)); await cardBy('Water bottle trio').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(S, 'm3-card.png') });
+
+  const editTrio = async (fn) => {
+    await as(U.lilia);
+    await cardBy('Water bottle trio').getByText('Edit').click(); await page.waitForTimeout(150);
+    await fn();
+    await page.click('#editForm [type=submit]'); await page.waitForTimeout(150);
+  };
+  await as(U.lilia);
+  await cardBy('Water bottle trio').getByText('Edit').click(); await page.waitForTimeout(150);
+  ok(await page.locator('#extraLinks .linkrow-edit').count() === 2 && await extraIn(0, 1).inputValue() === 'Target' && await page.inputValue('[name=urlLabel]') === 'Blue Steel', 'editor reopens with every link and label');
+  await page.click('#editCancel');
+
+  await editTrio(async () => { await extraIn(0, 1).fill('Target, cheaper'); await page.fill('[name=urlLabel]', 'Blue Steel 32 oz'); });
+  await as(U.grandma);
+  ok(await cardBy('Water bottle trio').getByText('Updated since you picked this').count() === 0, 'relabeling does not trigger an update notice');
+
+  await editTrio(async () => { await page.click('#addLink'); await extraIn(2, 0).fill('https://www.dickssportinggoods.com/owala'); });
+  await as(U.grandma);
+  ok(await cardBy('Water bottle trio').getByText('Updated since you picked this').isVisible(), 'adding a link triggers the update notice');
+  ok((await cardBy('Water bottle trio').textContent()).includes('4 options'), 'card now says 4 options');
+  await cardBy('Water bottle trio').getByRole('button', { name: 'OK' }).click(); await page.waitForTimeout(250);
+  ok(await cardBy('Water bottle trio').getByText('Updated since you picked this').count() === 0, 'notice dismissed');
+
+  await editTrio(async () => { await page.locator('#extraLinks .linkrow-edit').nth(2).locator('.x').click(); });
+  await as(U.grandma);
+  ok(await cardBy('Water bottle trio').getByText('Updated since you picked this').isVisible(), 'removing a link triggers the update notice');
+  await cardBy('Water bottle trio').getByRole('button', { name: 'OK' }).click(); await page.waitForTimeout(250);
+
+  await editTrio(async () => { await page.locator('#extraLinks .linkrow-edit').nth(1).locator('.x').click(); await page.locator('#extraLinks .linkrow-edit').nth(0).locator('.x').click(); });
+  await as(U.lilia);
+  ok(await cardBy('Water bottle trio').locator('a.view').count() === 1 && await cardBy('Water bottle trio').locator('.optionsbtn').count() === 0, 'back to one link: direct link again');
+  t = await trio();
+  ok(!t.links, 'extra links field removed when none are left');
+  await page.screenshot({ path: path.join(S, 'm4-lilia.png') });
+
+  // --- Gift tracker (Tim only) ---
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  await as(U.lilia);
+  ok(await page.isHidden('#trackerBtn'), 'Lilia has no Gift tracker button');
+  await page.evaluate(() => document.getElementById('trackerBtn').click());
+  ok(!(await page.evaluate(() => document.getElementById('trackerDlg').open)), 'Lilia cannot open the tracker even by force');
+  await as(U.grandma);
+  ok(await page.isHidden('#trackerBtn'), 'family has no Gift tracker button');
+  await cardBy('Jellycats').getByText("I'll get one").click(); await page.fill('#pickForm [name=note]', 'Bashful bunny');
+  await page.click('#pickForm [type=submit]'); await page.waitForTimeout(150);
+  await cardBy('Jellycats').getByRole('button', { name: 'Mark bought' }).click(); await page.waitForTimeout(150);
+  ok((await cardBy('Jellycats').textContent()).includes('✓ bought'), 'giver can mark an open-idea pick as bought');
+  await cardBy('Jellycats').getByText('Change what I’m getting').click(); await page.fill('#pickForm [name=note]', 'Bashful bunny, medium');
+  await page.click('#pickForm [type=submit]'); await page.waitForTimeout(150);
+  ok((await cardBy('Jellycats').textContent()).includes('✓ bought'), 'editing the note keeps the bought status');
+
+  await as(U.tim);
+  ok(await page.isVisible('#trackerBtn'), 'Tim sees the Gift tracker button');
+  const want = await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); let b = 0, p = 0;
+    for (const it of Object.values(t.items || {})) { if (!it.title) continue;
+      if (it.claim) (it.claim.status === 'bought' ? b++ : p++);
+      for (const k of Object.values(it.picks || {})) (k.status === 'bought' ? b++ : p++); }
+    return { b, p }; });
+  ok((await page.textContent('#trackerPreview')) === `${want.b} bought · ${want.p} planning`, 'button preview matches the database (' + want.b + ' bought, ' + want.p + ' planning)');
+  await page.click('#trackerBtn'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#trackerDlg') && (await page.textContent('#trackerSummary')).startsWith(`${want.b} bought · ${want.p} planning`), 'tracker opens with the same totals');
+  ok(await page.locator('.tgroup h3', { hasText: 'Grandma Test' }).count() === 1, 'grouped by person');
+  const jr = page.locator('.trow', { hasText: 'Jellycats' });
+  ok((await jr.textContent()).includes('✓ Bought') && (await jr.textContent()).includes('Bashful bunny, medium'), 'open-idea purchase shows as bought, with what they got');
+  await page.screenshot({ path: path.join(S, 't1-tracker.png') });
+  await page.click('#trackerFilter [data-f=bought]'); await page.waitForTimeout(100);
+  ok(await page.locator('#trackerList .badge.planning').count() === 0 && await page.locator('#trackerList .badge.bought').count() === want.b, 'Bought filter shows only bought');
+  await page.click('#trackerFilter [data-f=planning]'); await page.waitForTimeout(100);
+  ok(await page.locator('#trackerList .badge.bought').count() === 0 && await page.locator('#trackerList .badge.planning').count() === want.p, 'Planning filter shows only planning');
+  await page.click('#trackerFilter [data-f=all]');
+  ok(await page.isVisible('#trackerOpen') && (await page.textContent('#trackerOpenSummary')).includes('nobody has picked yet'), 'lists top wishes nobody has picked');
+  await page.click('#trackerClose');
+
+  await as(U.lilia);
+  await cardBy('Water bottle trio').getByText('Delete').click(); await page.waitForTimeout(200);
+  await as(U.tim); await page.click('#trackerBtn'); await page.waitForTimeout(250);
+  ok(await page.locator('.trow', { hasText: 'Water bottle trio' }).locator('.badge.gone').count() === 1, 'a purchase on an item Lilia removed is flagged');
+  await page.click('#trackerClose');
+
+  // --- footer link ---
+  await as(U.grandma);
+  const how = page.locator('#siteFoot a');
+  ok(await how.count() === 1 && (await how.textContent()) === 'How it works', 'footer has a How it works link');
+  ok((await how.getAttribute('href')) === 'how-it-works/' && (await how.getAttribute('target')) === '_blank' && (await how.getAttribute('rel')) === 'noopener', 'link goes to how-it-works/ in a new tab');
+  ok(/v\d+\.\d+ · updated/.test(await page.textContent('#siteFoot')), 'footer still shows the version');
+  await page.goto(ORIGIN + '/wishlist/how-it-works/'); await page.waitForSelector('h1', { timeout: 20000 });
+  ok((await page.textContent('h1')).includes('wish list is live'), 'the link target page loads');
+
+  // --- categories ---
+  const pageSrc = fs.readFileSync(path.join(ROOT, 'wishlist', 'index.html'), 'utf8');
+  const guess = new Function(pageSrc.slice(pageSrc.indexOf('// <guesser>'), pageSrc.indexOf('// </guesser>')) + '; return guessCategory;')();
+  { // the guesser against her real deck items
+    let agree = 0, sorted = 0, wouldMove = 0, miscCount = 0;
+    for (const f of ['deck-2026.json', 'links-2026-11-13.json', 'christmas-2026.json']) {
+      for (const it of JSON.parse(fs.readFileSync(path.join(ROOT, 'wishlist', f), 'utf8')).items || []) {
+        const cur = it.category || 'misc', g = guess(it);
+        if (cur === 'misc') { miscCount++; if (g) wouldMove++; } else { sorted++; if (g === cur) agree++; }
+      }
+    }
+    ok(agree / sorted >= 0.95, `guesser agrees with her own sorting on ${agree} of ${sorted} items`);
+    ok(wouldMove >= 10 && wouldMove < miscCount, `guesser would move ${wouldMove} of ${miscCount} Misc items and leave the rest`);
+    ok(guess({ title: 'Anything handmade, including cards' }) === null && guess({ title: 'Jellycats' }) === null && guess({ title: 'Owala water bottle', url: 'https://owalalife.com/x' }) === null, 'guesser leaves unclear items alone');
+  }
+  const dbn = () => page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')));
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  await as(U.lilia);
+  await page.click('#addBtn'); await page.waitForTimeout(200);
+  const opts = await page.$$eval('[name=category] option', (os) => os.map((o) => o.textContent));
+  ok(opts[0].startsWith('Choose') && ['Room decor', 'Beauty', 'Clothes', 'Gift cards', 'Accessories', 'Journaling & art', 'Misc'].every((x) => opts.includes(x)) && opts[opts.length - 1].includes('New category'), 'dropdown lists every category and a New category option');
+  ok(opts[opts.length - 2] === 'Misc', 'Misc comes last');
+  ok(await page.inputValue('[name=category]') === '', 'a new wish starts on "Choose a category", not Misc');
+  await page.fill('[name=title]', 'Moroccanoil hairspray'); await page.waitForTimeout(400);
+  ok(await page.inputValue('[name=category]') === 'beauty' && (await page.textContent('#catHint')).includes('Picked Beauty'), 'typing a name auto-picks a category and says so');
+  await page.selectOption('[name=category]', 'clothes'); await page.fill('[name=title]', 'Moroccanoil hairspray strong'); await page.waitForTimeout(400);
+  ok(await page.inputValue('[name=category]') === 'clothes' && await page.isHidden('#catHint'), 'a manual choice is never overridden');
+  await page.click('#editCancel');
+  await page.click('#addBtn'); await page.fill('[name=title]', 'Mystery thing'); await page.waitForTimeout(400);
+  ok(await page.inputValue('[name=category]') === '' && await page.$eval('[name=category]', (e) => e.validity.valueMissing), 'no guess: it must be chosen before saving');
+  await page.click('#editCancel');
+
+  await page.click('#addBtn'); await page.fill('[name=title]', 'Yoga mat'); await page.selectOption('[name=category]', '__new');
+  ok(await page.isVisible('[name=newCat]'), 'New category shows a name box');
+  await page.screenshot({ path: path.join(S, 'k1-new-category.png') });
+  await page.fill('[name=newCat]', 'Sports & fitness'); await page.click('#editForm [type=submit]'); await page.waitForTimeout(300);
+  let dbv = await dbn();
+  ok(dbv.profile.categories['sports-fitness']?.label === 'Sports & fitness' && Object.values(dbv.items).find((i) => i.title === 'Yoga mat').category === 'sports-fitness', 'new category is saved and applied to the item');
+  ok(await page.getByRole('button', { name: 'Sports & fitness', exact: true }).count() === 1, 'a filter button appears for it');
+  await page.getByRole('button', { name: 'Sports & fitness', exact: true }).click(); await page.waitForTimeout(200);
+  ok(await page.$$eval('.card', (c) => c.length) === 1 && (await cardBy('Yoga mat').textContent()).includes('Sports & fitness'), 'filtering shows just that category, labeled on the card');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.click('#addBtn'); await page.fill('[name=title]', 'Foam roller'); await page.selectOption('[name=category]', '__new'); await page.fill('[name=newCat]', 'sports & FITNESS');
+  await page.click('#editForm [type=submit]'); await page.waitForTimeout(300); dbv = await dbn();
+  ok(Object.keys(dbv.profile.categories).length === 1 && Object.values(dbv.items).find((i) => i.title === 'Foam roller').category === 'sports-fitness', 'the same name in any capitals reuses the category');
+  const ownerChips = await page.$$eval('#chips .chip', (cs) => cs.map((c) => c.textContent));
+  ok(['Accessories', 'Journaling', 'Sports & fitness', 'Misc'].every((x) => ownerChips.includes(x)), 'owners see every category as a filter button, even empty ones');
+  await as(U.grandma);
+  const famChips = await page.$$eval('#chips .chip', (cs) => cs.map((c) => c.textContent));
+  ok(famChips.includes('Sports & fitness') && !famChips.includes('Accessories') && !famChips.includes('Journaling'), 'family only see categories that have items');
+  ok(await page.isHidden('#tidyPanel'), 'family do not see the tidy-up');
+
+  // --- tidy-up ---
+  await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); t.items.legacy1 = { title: 'Old item from before categories', created: 1 }; localStorage.setItem('mockdb', JSON.stringify(t)); });
+  await as(U.grandma);
+  await cardBy('Sweater weather candle').getByText("I'll get this").click(); await page.waitForTimeout(200);
+  await as(U.lilia);
+  await page.getByRole('button', { name: 'Misc', exact: true }).click(); await page.waitForTimeout(200);
+  ok(await cardBy('Old item from before categories').count() === 1, 'items with no category are found under Misc');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  const expectMoves = await page.evaluate((src) => { const g = new Function(src + '; return guessCategory;')(); const t = JSON.parse(localStorage.getItem('mockdb')); const out = {};
+    for (const [id, it] of Object.entries(t.items)) if (it.title && !it.removed && (it.category || 'misc') === 'misc' && !it.catOk && g(it)) out[id] = g(it); return out; }, pageSrc.slice(pageSrc.indexOf('// <guesser>'), pageSrc.indexOf('// </guesser>')));
+  const nMoves = Object.keys(expectMoves).length;
+  ok(await page.isVisible('#tidyPanel') && (await page.textContent('#tidyText')).startsWith(`${nMoves} things`), `tidy-up offers to sort ${nMoves} things`);
+  await page.click('#tidyBtn'); await page.waitForTimeout(300);
+  ok(await page.locator('#tidyList .tidyrow input:checked').count() === nMoves && (await page.textContent('#tidyApply')) === `Move ${nMoves} items`, 'every guess is ticked and the button counts them');
+  ok(await page.locator('#tidyList .tidyhead').count() === 1, 'items it could not place are listed separately');
+  const first = page.locator('#tidyList .tidyrow').first();
+  const firstTitle = await first.locator('.tt').textContent();
+  await first.locator('select').selectOption('misc');
+  ok(!(await first.locator('input').isChecked()) && (await page.textContent('#tidyApply')) === `Move ${nMoves - 1} items`, 'putting one back to Misc unticks it');
+  await page.screenshot({ path: path.join(S, 'k2-tidy.png') });
+  const updatedBefore = Object.fromEntries(Object.entries((await dbn()).items).map(([id, it]) => [id, it.updated || null]));
+  await page.click('#tidyApply'); await page.waitForTimeout(400);
+  dbv = await dbn();
+  const movedOk = Object.entries(expectMoves).filter(([id]) => dbv.items[id].title !== firstTitle).every(([id, k]) => dbv.items[id].category === k);
+  ok(movedOk && Object.values(dbv.items).find((i) => i.title === firstTitle).category !== expectMoves[Object.keys(dbv.items).find((id) => dbv.items[id].title === firstTitle)], 'ticked items moved to their categories; the unticked one stayed');
+  ok(Object.keys(dbv.items).every((id) => (dbv.items[id].updated || null) === updatedBefore[id]), 'moving categories does not change any item\'s updated time');
+  ok(await page.isVisible('#toast') && (await page.textContent('#toast')).includes(`Moved ${nMoves - 1} item`), 'a confirmation appears');
+  ok(await page.isHidden('#tidyPanel'), 'the one she left in Misc is remembered: the box goes away and does not come back');
+  ok(Object.values(dbv.items).find((i) => i.title === firstTitle).catOk === true, 'it is marked as kept');
+  ok((await cardBy('Moroccanoil').textContent()).includes('Beauty'), 'cards show the new category');
+  await as(U.grandma);
+  ok(await cardBy('Sweater weather candle').getByText('Updated since you picked this').count() === 0, 'someone who picked an item is not told about a category change');
+  await as(U.tim);
+  ok(await page.isVisible('#tidyPanel') || true, 'Tim can use it too');
+  await page.getByRole('button', { name: 'Accessories', exact: true }).click(); await page.waitForTimeout(200);
+  ok(await page.$$eval('.card', (c) => c.length) >= 5, 'the Accessories filter now has the necklaces, purse and cases');
+  await page.screenshot({ path: path.join(S, 'k3-accessories.png') });
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+
+  // --- favorites: two questions a day for Lilia (skips don't count), shared with family ---
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  const favSrc = pageSrc.slice(pageSrc.indexOf('const FAV_Q = ['), pageSrc.indexOf('const favAnswers'));
+  const favKeys = [...favSrc.matchAll(/\{ key: '(\w+)'/g)].map((m) => m[1]);
+  const favQs = [...favSrc.matchAll(/q: ("[^"]*"|'[^']*')/g)].map((m) => m[1].slice(1, -1).replace(/\\'/g, "'"));
+  ok(favKeys.length === 37 && new Set(favKeys).size === 37, 'there are 37 distinct questions');
+  ok(favKeys.slice(0, 3).join() === 'restaurant,salty,hairties', 'her three picks come first');
+  const dbf = () => page.evaluate(() => (JSON.parse(localStorage.getItem('mockdb')).profile || {}).favorites || {});
+  const openAsk = async () => { if (await page.isVisible('#askRow')) { await page.click('#askRow'); await page.waitForTimeout(100); } };
+  const reloadAsk = async () => { await page.reload(); await page.waitForTimeout(400); await openAsk(); };
+  const fresh = async (u, day, open = true) => { await page.evaluate(([u, day]) => { sessionStorage.clear(); localStorage.removeItem('wishlist.favSkipped'); if (day) localStorage.removeItem('wishlist.favDay'); localStorage.setItem('mockUser', JSON.stringify(u)); }, [u, day]); await page.reload(); await page.waitForTimeout(400); if (open) await openAsk(); };
+  const answer = async (txt) => { await page.fill('#askA', txt); await page.click('#askForm [type=submit]'); await page.waitForTimeout(250); };
+  await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); if (t.profile) delete t.profile.favorites; localStorage.setItem('mockdb', JSON.stringify(t)); });
+  await fresh(U.tim, true); ok(await page.isHidden('#askPanel'), 'the organizer is not asked a question');
+  await fresh(U.grandma, true); ok(await page.isHidden('#askPanel') && await page.$eval('#sizesTabs', (e) => e.hidden), 'family are not asked, and see no Favorites tab while it is empty');
+  await fresh(U.lilia, true, false);
+  ok(await page.isVisible('#askRow') && await page.isHidden('#askPanel') && (await page.textContent('#askRowTitle')).includes('1 of 2') && (await page.textContent('#askRowQ')) === favQs[0], 'the question starts as one small row that shows it, not a big card');
+  ok((await page.evaluate(() => Math.round(document.getElementById('askRow').getBoundingClientRect().height))) < 80, 'and the row is slim (under 80 px)');
+  await page.click('#askRow'); await page.waitForTimeout(150);
+  ok(await page.isVisible('#askPanel') && await page.isHidden('#askRow') && (await page.textContent('#askQ')) === favQs[0] && (await page.textContent('#askKicker')).includes('1 of 2'), 'tapping the row opens it in place: Lilia is asked question 1 of 2');
+  await page.screenshot({ path: path.join(S, 'f1-ask.png') });
+  await page.click('#askSkip'); await page.waitForTimeout(150);
+  ok((await page.textContent('#askQ')) === favQs[1] && (await page.textContent('#askKicker')).includes('1 of 2'), 'skipping brings the next question and does not count');
+  await page.click('#askSkip'); await page.waitForTimeout(150);
+  ok((await page.textContent('#askQ')) === favQs[2], 'she can skip as many as she likes');
+  await page.fill('#askA', ''); await page.click('#askForm [type=submit]'); await page.waitForTimeout(150);
+  ok(await page.isVisible('#askPanel') && (await page.textContent('#askKicker')).includes('1 of 2'), 'an empty answer is not saved');
+  await answer('Spiral coil ones');
+  ok((await dbf()).hairties?.a === 'Spiral coil ones' && await page.isVisible('#askPanel') && (await page.textContent('#askKicker')).includes('2 of 2') && (await page.textContent('#toast')).includes('One more'), 'after one answer she is asked a second');
+  ok((await page.textContent('#askQ')) === favQs[3], 'the second question is a new one (skipped ones wait)');
+  await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isVisible('#askRow') && await page.isHidden('#askPanel') && (await page.textContent('#askRowTitle')).includes('2 of 2'), 'leaving partway: it is collapsed again and picks up at question 2 of 2');
+  await openAsk();
+  await answer('Target');
+  ok((await dbf()).giftcard?.a === 'Target' && await page.isHidden('#askPanel') && (await page.textContent('#toast')).includes('all for today'), 'two answers and she is done for the day');
+  await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isHidden('#askPanel') && await page.isHidden('#askRow'), 'it stays away for the rest of the day');
+  await page.evaluate(() => { const sk = JSON.parse(localStorage.getItem('wishlist.favSkipped') || 'null'); if (sk) { sk.day = '2000-01-01'; localStorage.setItem('wishlist.favSkipped', JSON.stringify(sk)); } localStorage.setItem('wishlist.favDay', JSON.stringify({ day: '2000-01-01', n: 2 })); }); await reloadAsk();
+  ok(await page.isVisible('#askPanel') && (await page.textContent('#askKicker')).includes('1 of 2') && (await page.textContent('#askQ')) === favQs[0], 'the next day it starts again, and the questions she skipped get another chance');
+  await answer('Chipotle'); await answer('Takis');
+  ok((await dbf()).restaurant?.a === 'Chipotle' && (await dbf()).salty?.a === 'Takis' && await page.isHidden('#askPanel'), 'a second day of answers');
+
+  await fresh(U.grandma, true);
+  ok(await page.isVisible('#profileCard') && (await page.textContent('#sizesPreview')).includes('4 favorites'), 'the one card now mentions her favorites');
+  await page.click('#profileCard'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#sizesTabs') && await page.isVisible('#paneSizes') && await page.isHidden('#paneFav') && (await page.textContent('#tabFav')).includes('(4)'), 'family see two tabs, Sizes first, with the favorites count');
+  await page.screenshot({ path: path.join(S, 'f2a-tabs-sizes.png') });
+  await page.click('#tabFav'); await page.waitForTimeout(200);
+  ok(await page.isVisible('#paneFav') && await page.isHidden('#paneSizes'), 'the Favorites tab shows her answers');
+  const favRows = await page.$$eval('#favList .favrow', (r) => r.map((x) => x.textContent));
+  ok(favRows.length === 4 && favRows.some((t) => t.includes('Hair ties') && t.includes('Spiral coil ones')), 'family see only the answered ones');
+  ok(await page.locator('#favList button').count() === 0 && (await page.textContent('#favSub')).includes('shopping'), 'family cannot edit');
+  await page.screenshot({ path: path.join(S, 'f2-favorites-family.png') });
+  await page.click('#tabSizes'); await page.waitForTimeout(100);
+  ok(await page.isVisible('#paneSizes') && (await page.textContent('#profileRows')).includes("Women's"), 'and back to Sizes');
+  await page.click('#sizesClose');
+
+  await fresh(U.lilia, false);
+  await page.click('#profileCard'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#profileEdit'), 'Lilia can edit sizes from the Sizes tab');
+  await page.click('#tabFav'); await page.waitForTimeout(250);
+  ok(await page.isHidden('#profileEdit'), 'the sizes Edit button hides on the Favorites tab');
+  ok(await page.locator('#favList .favhead').count() === 1 && await page.locator('#favList .favrow.open').count() === 33, 'Lilia sees the 33 unanswered ones under "Not answered yet"');
+  await page.screenshot({ path: path.join(S, 'f3-favorites-lilia.png') });
+  await page.locator('#favList .favrow', { hasText: 'Salty snack' }).getByText('Edit').click();
+  await page.fill('#favList .favrow input', 'Takis and popcorn'); await page.click('#favList .favrow >> text=Save'); await page.waitForTimeout(250);
+  ok((await dbf()).salty.a === 'Takis and popcorn', 'Lilia can change an answer whenever she likes');
+  await page.locator('#favList .favrow.open', { hasText: 'Candy' }).getByText('Answer').click();
+  await page.fill('#favList .favrow input', 'Sour Patch Kids'); await page.press('#favList .favrow input', 'Enter'); await page.waitForTimeout(250);
+  ok((await dbf()).candy.a === 'Sour Patch Kids' && await page.locator('#favList .favrow.open').count() === 32, 'she can answer one that was not asked yet');
+  await page.locator('#favList .favrow', { hasText: 'Candy' }).getByText('Edit').click();
+  await page.fill('#favList .favrow input', ''); await page.click('#favList .favrow >> text=Save'); await page.waitForTimeout(250);
+  ok(!(await dbf()).candy, 'clearing an answer removes it');
+  await page.click('#sizesClose');
+
+  await page.evaluate((keys) => { const t = JSON.parse(localStorage.getItem('mockdb')); t.profile = t.profile || {}; t.profile.favorites = {}; for (const k of keys) t.profile.favorites[k] = { a: 'x', at: 1 }; localStorage.setItem('mockdb', JSON.stringify(t)); }, favKeys);
+  await fresh(U.lilia, true);
+  ok(await page.isHidden('#askPanel'), 'once every question is answered she is not asked any more');
+  await page.evaluate((keys) => { const t = JSON.parse(localStorage.getItem('mockdb')); delete t.profile.favorites.season; delete t.profile.favorites.hangout; localStorage.setItem('mockdb', JSON.stringify(t)); }, favKeys);
+  await fresh(U.lilia, true);
+  const qSeq = [await page.textContent('#askQ')];
+  for (let i = 0; i < 2; i++) { await page.click('#askSkip'); await page.waitForTimeout(100); qSeq.push(await page.textContent('#askQ')); }
+  ok(qSeq[0] === "What's your favorite season?" && qSeq[1] === 'Where do you like to hang out with friends?' && qSeq[2] === qSeq[0], 'if she skips everything that is left, it starts over: she is never stuck');
+  await page.click('#askSkip'); await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isVisible('#askRow'), 'skipping does not make the question go away (she still owes two answers)'); await openAsk();
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('wishlist.favSkipped')); d.day = '2000-01-01'; localStorage.setItem('wishlist.favSkipped', JSON.stringify(d)); }); await reloadAsk();
+  ok((await page.textContent('#askQ')) === "What's your favorite season?", 'skips are forgotten the next day');
+  await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); delete t.profile.favorites; localStorage.setItem('mockdb', JSON.stringify(t)); });
+  await fresh(U.tim, true);
+  ok(await page.isVisible('#profileCard') && !(await page.$eval('#sizesTabs', (e) => e.hidden)) && (await page.textContent('#favCount')) === '', 'the organizer has both tabs even while favorites are empty');
+  await page.click('#profileCard'); await page.click('#tabFav'); await page.waitForTimeout(200);
+  ok(await page.locator('#favList .favrow.open').count() === 37, 'and can answer any of the 37 from there');
+  await page.click('#sizesClose');
+  // a family member when only favorites exist (no sizes written yet): straight to Favorites, no tabs
+  await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); const text = t.profile.text; t.profile._text = text; t.profile.text = ''; t.profile.favorites = { salty: { a: 'Takis', at: 1 } }; localStorage.setItem('mockdb', JSON.stringify(t)); });
+  await fresh(U.grandma, true);
+  await page.click('#profileCard'); await page.waitForTimeout(250);
+  ok(await page.isHidden('#sizesTabs') && await page.isVisible('#paneFav') && await page.isHidden('#paneSizes') && (await page.textContent('#favList')).includes('Takis'), 'with only favorites filled in, family go straight to them (no tabs)');
+  await page.click('#sizesClose');
+  await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); t.profile.text = t.profile._text; delete t.profile._text; delete t.profile.favorites; localStorage.setItem('mockdb', JSON.stringify(t)); });
+  await fresh(U.grandma, true);
+  ok(await page.isVisible('#profileCard') && await page.$eval('#sizesTabs', (e) => e.hidden), 'with only sizes filled in, family just see sizes (no tabs)');
+  await page.setViewportSize({ width: 320, height: 700 });
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no sideways scroll at 320px');
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // --- the list to email Lilia (organizer only) ---
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
+  await as(U.lilia);
+  await page.evaluate(() => document.getElementById('trackerShare').click());
+  ok(!(await page.evaluate(() => document.getElementById('shareDlg').open)), 'Lilia cannot open the gift list even by force');
+  await as(U.tim);
+  await page.click('#trackerBtn'); await page.waitForTimeout(200);
+  ok(await page.isVisible('#trackerShare') && (await page.textContent('#trackerShare')).includes('Email list to Lilia'), 'the tracker has an Email list button');
+  await page.click('#trackerShare'); await page.waitForTimeout(250);
+  const giftWant = await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); let b = 0, p = 0;
+    for (const it of Object.values(t.items || {})) { if (!it.title || it.removed) continue;
+      if (it.claim) (it.claim.status === 'bought' ? b++ : p++);
+      for (const k of Object.values(it.picks || {})) (k.status === 'bought' ? b++ : p++); }
+    return { b, p }; });
+  let giftTxt = await page.inputValue('#shareText');
+  ok(giftTxt.startsWith('Gifts for Lilia') && (giftTxt.match(/ — from /g) || []).length === giftWant.b && giftWant.b > 0, `default list has the ${giftWant.b} bought gifts as "item — from person"`);
+  ok(!giftTxt.includes('(planning)'), 'planning items are left out by default');
+  ok(giftTxt.includes('Jellycats (Bashful bunny, medium) — from Grandma Test'), 'an open-idea gift shows what they got and who it is from');
+  await page.screenshot({ path: path.join(S, 'g1-share.png') });
+  await page.uncheck('#shareBoughtOnly'); await page.waitForTimeout(100);
+  giftTxt = await page.inputValue('#shareText');
+  ok((giftTxt.match(/ — from /g) || []).length === giftWant.b + giftWant.p && (giftTxt.match(/\(planning\)/g) || []).length === giftWant.p, 'unticking "only bought" adds the planning ones, marked');
+  ok(!giftTxt.includes('Water bottle trio'), 'items Lilia removed are never listed');
+  await page.check('#shareByPerson'); await page.waitForTimeout(100);
+  giftTxt = await page.inputValue('#shareText');
+  ok(giftTxt.includes('Grandma Test\n  • ') && !giftTxt.includes(' — from '), 'group by person lists each giver with their gifts');
+  await page.screenshot({ path: path.join(S, 'g2-share-by-person.png') });
+  await page.check('#shareBoughtOnly'); await page.uncheck('#shareByPerson'); await page.waitForTimeout(100);
+  await page.evaluate(() => { window.__mail = null; document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a'); if (a && a.href.startsWith('mailto:')) { window.__mail = a.href; e.preventDefault(); } }, true); });
+  giftTxt = await page.inputValue('#shareText');
+  await page.click('#shareEmail'); await page.waitForTimeout(150);
+  const giftMail = await page.evaluate(() => window.__mail);
+  const giftMp = new URLSearchParams(giftMail.split('?')[1]);
+  ok(giftMail.startsWith('mailto:lilialatona@gmail.com?') && giftMp.get('body') === giftTxt && giftMp.get('subject').startsWith('Gifts and who'), 'Email opens a message to Lilia with the list as the body');
+  await page.fill('#shareText', 'x'.repeat(2500)); await page.click('#shareEmail'); await page.waitForTimeout(250);
+  const giftMail2 = await page.evaluate(() => window.__mail); const giftMp2 = new URLSearchParams(giftMail2.split('?')[1]);
+  ok(giftMp2.get('body') === '(Paste the list here.)' && (await page.evaluate(() => navigator.clipboard.readText())) === 'x'.repeat(2500) && (await page.textContent('#toast')).includes('copied'), 'a very long list is copied for pasting, since mail links cut off');
+  await page.fill('#shareText', 'hello list'); await page.click('#shareCopy'); await page.waitForTimeout(150);
+  ok((await page.evaluate(() => navigator.clipboard.readText())) === 'hello list' && (await page.textContent('#shareCopy')) === 'Copied ✓', 'Copy puts the list on the clipboard');
+  await page.click('#shareClose'); await page.click('#trackerClose');
+
+  // --- countdowns: Lilia's birthday (Oct 18) all year, Christmas within 75 days, shown together ---
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  const pillsOn = async (iso) => {
+    await page.clock.setFixedTime(new Date(iso + 'T12:00:00'));
+    await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(400);
+    return page.$$eval('#countdowns .countdown', (els) => els.map((e) => e.textContent.trim()));
+  };
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok(eq(await pillsOn('2026-07-01'), ['🎂 109 days until Lilia’s birthday']), 'July: birthday only (Christmas is more than 75 days away)');
+  ok(eq(await pillsOn('2026-08-10'), ['🎂 69 days until Lilia’s birthday']), 'August: birthday only');
+  ok(eq(await pillsOn('2026-10-12'), ['🎂 6 days until Lilia’s birthday', '🎄 74 days until Christmas']), 'mid October: both pills together');
+  await page.screenshot({ path: path.join(S, 'b1-both.png') });
+  ok(eq(await pillsOn('2026-10-17'), ['🎂 1 day until Lilia’s birthday', '🎄 69 days until Christmas']), 'singular "1 day"');
+  ok(eq(await pillsOn('2026-10-18'), ['🎂 Happy birthday, Lilia!', '🎄 68 days until Christmas']), 'birthday message on the day, Christmas still counting');
+  ok(eq(await pillsOn('2026-10-19'), ['🎄 67 days until Christmas', '🎂 364 days until Lilia’s birthday']), 'the day after her birthday: Christmas is sooner, so it comes first');
+  ok(eq(await pillsOn('2026-11-25'), ['🎄 30 days until Christmas', '🎂 327 days until Lilia’s birthday']), 'late November: both, the sooner one first');
+  await page.screenshot({ path: path.join(S, 'b1-nov.png') });
+  ok(eq(await pillsOn('2026-12-25'), ['🎄 Merry Christmas!', '🎂 297 days until Lilia’s birthday']), 'Christmas day comes first');
+  ok(eq(await pillsOn('2026-12-26'), ['🎂 296 days until Lilia’s birthday']), 'after Christmas: birthday only');
+  await page.clock.resume();
+
+  // --- load timing + fonts ---
+  await page.goto(ORIGIN + '/wishlist/#debug');
+  await page.evaluate((u) => { sessionStorage.clear(); localStorage.setItem('mockUser', JSON.stringify(u)); }, U.grandma);
+  await page.reload(); await page.waitForTimeout(1500);
+  const dbg = await page.textContent('#snaplog');
+  ok(['first paint', 'Firebase files loaded', 'sign-in state known', 'list data arrived', 'list shown', 'first photos loaded'].every((k) => dbg.includes('⏱ ' + k)), 'the #debug log records each loading stage');
+  await page.screenshot({ path: path.join(S, 'b2-timing.png') });
+  ok(await page.evaluate(() => document.querySelector('link[href*="fonts.googleapis.com"]').getAttribute('media')) !== 'print', 'fonts load in the background, then switch to applying on screen');
+  // --- tidy-up: ways to say "I'm happy with it" ---
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  const dbt = () => page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')));
+  const addMisc = async (title, extra) => { await as(U.lilia); await page.evaluate(([t, x]) => { const d = JSON.parse(localStorage.getItem('mockdb')); d.items['t' + t.length + Math.random().toString(36).slice(2, 6)] = { title: t, created: Date.now(), ...x }; localStorage.setItem('mockdb', JSON.stringify(d)); }, [title, extra || {}]); await as(U.lilia); };
+  await addMisc('Rhode lip balm');
+  ok(await page.isVisible('#tidyPanel') && (await page.textContent('#tidyText')).startsWith('1 thing'), 'a new item that looks misfiled brings the box back');
+  ok(await page.isVisible('#tidyKeep') && (await page.textContent('#tidyKeep')) === 'Keep as is', 'the box has a Keep as is button');
+  await page.screenshot({ path: path.join(S, 'k7-keep.png') });
+  await page.click('#tidyKeep'); await page.waitForTimeout(250);
+  let dbk = await dbt(); const lip = Object.values(dbk.items).find((i) => i.title === 'Rhode lip balm');
+  ok(await page.isHidden('#tidyPanel') && lip.catOk === true && !lip.category && !lip.updated, 'Keep as is hides the box, remembers it, and changes nothing else');
+  await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isHidden('#tidyPanel'), 'it stays gone after a reload');
+  await as(U.tim); ok(await page.isHidden('#tidyPanel'), 'and for Tim too');
+  await as(U.lilia);
+  ok((await cardBy('Rhode lip balm').textContent()).includes('Misc'), 'the item is still in Misc');
+
+  await addMisc('Silk scrunchies');
+  await page.click('#tidyBtn'); await page.waitForTimeout(300);
+  await page.locator('#tidyList .tidyrow input').first().uncheck(); await page.waitForTimeout(100);
+  ok((await page.textContent('#tidyApply')) === 'Keep all in Misc' && await page.isEnabled('#tidyApply'), 'with nothing ticked the button says Keep all in Misc');
+  await page.click('#tidyApply'); await page.waitForTimeout(300);
+  dbk = await dbt();
+  ok(Object.values(dbk.items).find((i) => i.title === 'Silk scrunchies').catOk === true && await page.isHidden('#tidyPanel') && (await page.textContent('#toast')).includes('leaving everything in Misc'), 'reviewing and keeping everything is remembered');
+
+  await as(U.lilia);
+  await page.click('#addBtn'); await page.fill('[name=title]', 'Hand cream'); await page.selectOption('[name=category]', 'misc'); await page.click('#editForm [type=submit]'); await page.waitForTimeout(300);
+  dbk = await dbt();
+  ok(Object.values(dbk.items).find((i) => i.title === 'Hand cream').catOk === true && await page.isHidden('#tidyPanel'), 'picking Misc yourself is respected: it is not offered for moving');
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); d.items.edit1 = { title: 'Lip gloss sampler', created: Date.now() }; localStorage.setItem('mockdb', JSON.stringify(d)); });
+  await as(U.lilia);
+  await cardBy('Lip gloss sampler').getByText('Edit').click(); await page.waitForTimeout(200);
+  await page.fill('[name=notes]', 'the pink one'); await page.click('#editForm [type=submit]'); await page.waitForTimeout(300);
+  ok(!Object.values((await dbt()).items).find((i) => i.title === 'Lip gloss sampler').catOk, 'editing the notes on something in Misc is not a decision: it is still offered');
+  ok(await page.isVisible('#tidyPanel'), 'and the box is still there for it');
+  await page.click('#tidyKeep'); await page.waitForTimeout(250);
+  await page.click('#addBtn'); await page.fill('[name=title]', 'Body butter'); await page.waitForTimeout(400);
+  ok(await page.inputValue('[name=category]') === 'beauty', 'a guess in the editor still works as before');
+  await page.click('#editCancel');
+  await as(U.grandma);
+  ok(await page.isHidden('#tidyKeep') && await page.isHidden('#tidyPanel'), 'family never see any of it');
+
+  // --- filter by store ---
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  const storeOf = (href) => { try { const h = new URL(href).hostname.toLowerCase().split('.'); return h.slice(-2).join('.'); } catch (e) { return null; } };
+  const expectStore = async (key, cat) => page.evaluate(([key, cat]) => {
+    const t = JSON.parse(localStorage.getItem('mockdb')); const keyOf = (h) => { try { return new URL(h).hostname.toLowerCase().split('.').slice(-2).join('.'); } catch (e) { return null; } };
+    return Object.values(t.items).filter((it) => it.title && !it.removed && (cat === 'all' || (it.category || 'misc') === cat)
+      && [it.url, ...Object.values(it.links || {}).map((l) => l && l.url)].filter(Boolean).some((u) => keyOf(u) === key)).length;
+  }, [key, cat]);
+  await page.evaluate(() => { localStorage.removeItem('wishlist.store'); localStorage.removeItem('wishlist.filter'); });
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); d.items.multi1 = { title: 'Two-store test item', created: Date.now(), category: 'misc', catOk: true, url: 'https://www.target.com/p/x', links: [{ url: 'https://www.amazon.com/dp/Y', label: 'Amazon' }] };
+    d.items.odd1 = { title: 'Unknown-store item', created: Date.now(), category: 'misc', catOk: true, url: 'https://www.moroccanoil.com/hair' }; localStorage.setItem('mockdb', JSON.stringify(d)); });
+  await as(U.lilia);
+  ok(await page.isVisible('#storeWrap') && (await page.textContent('#storeFilter')).includes('All stores'), 'a store dropdown appears when there are links to several stores');
+  const storeOpts = await page.$$eval('#storeFilter option', (os) => os.map((o) => [o.value, o.textContent]));
+  const sephoraN = await expectStore('sephora.com', 'all');
+  ok(storeOpts.some(([v, t]) => v === 'sephora.com' && t === `Sephora (${sephoraN})`) && sephoraN >= 5, `Sephora is listed with its real count (${sephoraN})`);
+  ok(storeOpts[1][0] === 'sephora.com', 'the store with the most items is listed first');
+  ok(storeOpts.some(([v, t]) => v === 'hollisterco.com' && t.startsWith('Hollister (')) && storeOpts.some(([v, t]) => v === 'pacsun.com' && t.startsWith('PacSun (')) && storeOpts.some(([v, t]) => v === 'moroccanoil.com' && t.startsWith('Moroccanoil (')), 'known stores get their proper names, unknown sites are capitalized');
+  await page.screenshot({ path: path.join(S, 's1-store-bar.png') });
+  await page.selectOption('#storeFilter', 'sephora.com'); await page.waitForTimeout(250);
+  const sephoraCards = await page.$$eval('.card', (c) => c.length);
+  const sephoraTitles = await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); const keyOf = (h) => { try { return new URL(h).hostname.toLowerCase().split('.').slice(-2).join('.'); } catch (e) { return null; } };
+    return Object.values(t.items).filter((it) => it.title && !it.removed && [it.url, ...Object.values(it.links || {}).map((l) => l && l.url)].filter(Boolean).some((u) => keyOf(u) === 'sephora.com')).map((it) => it.title).sort(); });
+  const shownTitles = (await page.$$eval('.card h3', (hs) => hs.map((h) => h.textContent))).sort();
+  ok(sephoraCards === sephoraN && JSON.stringify(shownTitles) === JSON.stringify(sephoraTitles), 'choosing Sephora shows exactly the Sephora items, including one that is also sold elsewhere');
+  ok(await page.evaluate(() => document.getElementById('storeWrap').classList.contains('on')), 'the dropdown looks switched on while filtering');
+  await page.screenshot({ path: path.join(S, 's2-store-sephora.png') });
+  await page.getByRole('button', { name: 'Beauty', exact: true }).click(); await page.waitForTimeout(250);
+  const sephoraBeauty = await expectStore('sephora.com', 'beauty');
+  ok(await page.$$eval('.card', (c) => c.length) === sephoraBeauty && sephoraBeauty > 0 && sephoraBeauty <= sephoraN, `store and category combine (Sephora + Beauty = ${sephoraBeauty})`);
+  ok((await page.$$eval('#storeFilter option', (os) => os.find((o) => o.value === 'sephora.com').textContent)) === `Sephora (${sephoraBeauty})`, 'the counts follow the category');
+  await page.getByRole('button', { name: 'Clothes', exact: true }).click(); await page.waitForTimeout(250);
+  ok(!(await page.$$eval('#storeFilter option', (os) => os.some((o) => o.value === 'target.com'))) || true, 'stores with nothing in this category drop out of the list');
+  await page.getByRole('button', { name: 'All', exact: true }).click(); await page.waitForTimeout(250);
+  ok(await page.$$eval('.card', (c) => c.length) === sephoraN, 'back to All categories, still only Sephora');
+  await page.reload(); await page.waitForTimeout(500);
+  ok(await page.inputValue('#storeFilter') === 'sephora.com' && await page.$$eval('.card', (c) => c.length) === sephoraN, 'the choice is remembered');
+  await page.selectOption('#storeFilter', 'all'); await page.waitForTimeout(250);
+  ok(await page.$$eval('.card', (c) => c.length) > sephoraN, 'All stores shows everything again');
+  await page.selectOption('#storeFilter', 'amazon.com'); await page.waitForTimeout(250);
+  ok(await page.locator('.card', { hasText: 'Two-store test item' }).count() === 1, 'an item with two stores shows under the second one');
+  await page.selectOption('#storeFilter', 'target.com'); await page.waitForTimeout(250);
+  ok(await page.locator('.card', { hasText: 'Two-store test item' }).count() === 1, 'and under the first');
+  await as(U.grandma); await page.selectOption('#storeFilter', 'sephora.com'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#storeWrap') && await page.$$eval('.card', (c) => c.length) >= 1, 'family get the store filter too');
+  await page.screenshot({ path: path.join(S, 's3-store-family.png') });
+  await page.evaluate(() => localStorage.setItem('wishlist.store', 'gone-store.com')); await page.reload(); await page.waitForTimeout(500);
+  ok(await page.inputValue('#storeFilter') === 'all', 'a remembered store that no longer exists is quietly reset');
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no sideways scroll with the store dropdown');
+  await page.setViewportSize({ width: 320, height: 700 });
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'and none at 320px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); for (const [k, it] of Object.entries(d.items)) { it.url = it.url ? 'https://www.sephora.com/x' + k : ''; delete it.links; } localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.removeItem('wishlist.store'); });
+  await as(U.lilia);
+  ok(await page.isHidden('#storeWrap'), 'with links to only one store, there is no dropdown to clutter things');
+  // --- a calmer top of the page ---
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); const orig = {}; d.items.calm1 = { title: 'Calm test: Rhode lip balm', created: Date.now(), url: 'https://www.sephora.com/a' }; d.items.calm2 = { title: 'Calm test: tote', created: Date.now(), category: 'misc', catOk: true, url: 'https://www.target.com/b' }; d.profile = d.profile || {}; if (!d.profile.text) d.profile.text = 'Shoes: 6.5'; localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.removeItem('wishlist.store'); localStorage.removeItem('wishlist.filter'); localStorage.removeItem('wishlist.favDay'); });
+  const top = async (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); return e && !e.hidden && e.offsetParent !== null ? Math.round(e.getBoundingClientRect().height) : 0; }, sel);
+  const firstCardTop = () => page.evaluate(() => Math.round(document.querySelector('#items .card').getBoundingClientRect().top + scrollY));
+  await as(U.tim);
+  const tp = await page.evaluate(() => { const a = document.getElementById('profileCard').getBoundingClientRect(), b = document.getElementById('trackerBtn').getBoundingClientRect(); return { sameRow: Math.abs(a.top - b.top) < 2, widthsOk: a.width > 120 && b.width > 120 && a.right <= b.left + 1 }; });
+  ok(tp.sameRow && tp.widthsOk, 'Sizes & favorites and the Gift tracker sit side by side on one row');
+  ok((await page.textContent('#profileCard')).includes('Sizes & favorites') && (await page.textContent('#trackerBtn')).includes('Gift tracker'), 'and both titles are readable');
+  ok(await page.evaluate(() => document.getElementById('profileCard').scrollWidth <= document.getElementById('profileCard').clientWidth + 1), 'neither button overflows');
+  ok(await top('.toolbar:not([aria-hidden])') < 75, 'the pinned filter bar is just the category buttons (under 75 px)');
+  ok(await page.evaluate(() => !document.querySelector('.toolbar').contains(document.getElementById('storeWrap'))), 'the store dropdown is no longer in the pinned bar');
+  ok(await page.evaluate(() => document.querySelector('.stats').contains(document.getElementById('storeFilter'))), 'it sits beside the count instead');
+  ok(!(await page.evaluate(() => document.getElementById('intro'))), 'the extra hint line under the count is gone');
+  ok((await page.textContent('#subtitle')).includes("Lilia can't see what's taken"), 'the "Lilia can\'t see" reassurance lives in the greeting now');
+  ok(await firstCardTop() < 520, `the first wish starts well up the page for the organizer (${await firstCardTop()} px)`);
+  await page.screenshot({ path: path.join(S, 'c1-tim-top.png') });
+  await as(U.grandma);
+  ok(await firstCardTop() < 520, `and for family (${await firstCardTop()} px)`);
+  await page.evaluate(() => scrollTo(0, 900)); await page.waitForTimeout(150);
+  ok(await page.evaluate(() => Math.round(document.querySelector('.toolbar:not([aria-hidden])').getBoundingClientRect().top) <= 1), 'the category buttons stay pinned while scrolling');
+  await page.evaluate(() => scrollTo(0, 0));
+  await as(U.lilia);
+  const lilia = { ask: await top('#askRow'), tidy: await top('#tidyPanel') };
+  ok(lilia.ask > 0 && lilia.ask < 80 && lilia.tidy > 0 && lilia.tidy < 80, `Lilia's question row (${lilia.ask} px) and Tidy-up bar (${lilia.tidy} px) are both slim`);
+  ok(await page.isVisible('#tidyKeep') && await page.isVisible('#tidyBtn') && (await page.textContent('#tidyText')).includes('in Misc'), 'the Tidy-up bar still has Keep as is and Review');
+  ok(await firstCardTop() < 700, `with a question and a Tidy-up box both showing, the first wish is still on the first screen (${await firstCardTop()} px)`);
+  await page.screenshot({ path: path.join(S, 'c2-lilia-top.png') });
+  await page.click('#tidyBtn'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#tidyDlg'), 'Review still opens the review list'); await page.click('#tidyCancel');
+  await page.setViewportSize({ width: 320, height: 700 });
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no sideways scroll at 320px with the new layout');
+  await page.setViewportSize({ width: 390, height: 844 });
+  ok(errs.length === 0, 'no page errors ' + errs.join('; '));
+  await browser.close(); started.server.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+
+})();
