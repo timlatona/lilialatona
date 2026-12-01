@@ -964,7 +964,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(order[0] === '#1 favorite' && order[1] === '#2 favorite', 'the Top 3 come first, in order');
   await rk('Jellycats', { pin: '' });
   ok(!(await dbItem('Jellycats')).pin, 'clearing the Top 3 spot works');
+  await rk('Jellycats', { rank: 'love' }); await rk('OUAI curl creme', { rank: 'nice' });
   await as(U.grandma);
+  ok(!(await page.textContent('#items')).match(/Would love|Nice to have/), 'Would love and Nice to have sort the list but get no badge');
   ok((await page.textContent('#items')).includes('#1 favorite'), 'family sees the Top 3 badge');
   await page.evaluate(() => scrollTo(0, document.querySelector('#items').getBoundingClientRect().top + scrollY - 70)); await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(S, 'k1-rank.png') });

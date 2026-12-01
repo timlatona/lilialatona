@@ -1979,7 +1979,7 @@ function card(it, showClaims) {
     pic.append(i);
   } else placeholder();
   if (it.pin) pic.append(el('span', { className: 'ribbon pin', textContent: `#${it.pin} favorite` }));
-  else if (rankOf(it)) pic.append(el('span', { className: 'ribbon ' + rankOf(it), textContent: RANKS[rankOf(it)] }));
+  else if (rankOf(it) === 'must') pic.append(el('span', { className: 'ribbon ' + rankOf(it), textContent: RANKS[rankOf(it)] }));
   if (isNewItem(it)) pic.append(el('span', { className: 'newtag', textContent: 'New' }));
   else if (isUpdatedItem(it)) pic.append(el('span', { className: 'newtag upd', textContent: 'Updated' }));
   if (it.price) pic.append(el('span', { className: 'pricetag', textContent: it.price }));
