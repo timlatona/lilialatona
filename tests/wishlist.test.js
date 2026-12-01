@@ -846,6 +846,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await as(U.lilia);
   ok(await page.isHidden('#storeWrap'), 'with links to only one store, there is no dropdown to clutter things');
   // --- a calmer top of the page ---
+  await page.clock.setFixedTime(new Date('2026-07-01T12:00:00'));
   await page.goto(ORIGIN + '/wishlist/');
   await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); const orig = {}; d.items.calm1 = { title: 'Calm test: Rhode lip balm', created: Date.now(), url: 'https://www.sephora.com/a' }; d.items.calm2 = { title: 'Calm test: tote', created: Date.now(), category: 'misc', catOk: true, url: 'https://www.target.com/b' }; d.profile = d.profile || {}; if (!d.profile.text) d.profile.text = 'Shoes: 6.5'; localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.removeItem('wishlist.store'); localStorage.removeItem('wishlist.filter'); localStorage.removeItem('wishlist.favDay'); });
@@ -879,6 +880,67 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.setViewportSize({ width: 320, height: 700 });
   ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no sideways scroll at 320px with the new layout');
   await page.setViewportSize({ width: 390, height: 844 });
+
+  // --- the big reveal (v1.30) ---
+  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
+  await as(U.lilia);
+  ok(await page.isHidden('#giftsBtn') && await page.isHidden('#revealBox'), 'before the reveal Lilia has no "Your gifts" button');
+  ok(await page.isVisible('#revealNudge') && (await page.textContent('#revealNudgeText')).includes('Ask Dad to reveal') && await page.isHidden('#revealNudgeGo'), 'Dec 30: Lilia sees "ask Dad to reveal", with no button to reveal herself');
+  ok(!(await page.textContent('#revealNudgeText')).match(/Grandma|Aunt/), 'the reminder names nobody');
+  await page.click('#revealNudgeX'); await page.waitForTimeout(100);
+  ok(await page.isHidden('#revealNudge'), 'she can dismiss it');
+  await page.reload(); await page.waitForTimeout(400); await as(U.lilia);
+  ok(await page.isHidden('#revealNudge'), 'and it stays dismissed after a reload');
+  await as(U.grandma);
+  ok(await page.isHidden('#revealNudge') && await page.isHidden('#giftsBtn'), 'family sees no reveal reminder or button');
+  await as(U.tim);
+  ok(await page.isVisible('#revealNudge') && await page.isVisible('#revealNudgeGo') && (await page.textContent('#revealNudgeText')).includes('Ready to show Lilia'), 'Tim gets his own reminder with a button');
+  await page.click('#revealNudgeGo'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#trackerDlg') && await page.isVisible('#revealToggle') && (await page.textContent('#revealToggle')) === 'Reveal to Lilia', 'it opens the Gift tracker with the Reveal button');
+  await page.click('#revealPreview'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#giftsDlg') && await page.locator('#paneGifts .trow').count() > 0, 'Tim can preview what Lilia will see');
+  ok(await page.locator('#paneThanks input:not([disabled])').count() === 0, 'and the preview is read-only');
+  await page.click('#giftsClose'); await page.waitForTimeout(100);
+  await page.click('#revealToggle'); await page.waitForTimeout(300);
+  ok((await page.textContent('#revealToggle')) === 'Hide again' && !!(await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).profile.reveal)), 'Reveal writes profile/reveal and flips to Hide again');
+  await page.click('#trackerClose');
+  ok(await page.isHidden('#revealNudge'), 'the reminders disappear once revealed');
+  await as(U.grandma);
+  ok(await page.isHidden('#giftsBtn'), 'family still do not get the button');
+  await as(U.lilia);
+  ok(await page.isVisible('#giftsBtn') && /gifts? from \d+ (person|people)/.test(await page.textContent('#giftsPreview')), 'after the reveal Lilia has "Your gifts" with a count');
+  const two = await page.evaluate(() => { const a = document.getElementById('profileCard').getBoundingClientRect(), b = document.getElementById('giftsBtn').getBoundingClientRect(); return { same: Math.abs(a.top - b.top) < 2, fit: b.right <= innerWidth && !(document.documentElement.scrollWidth > innerWidth) }; });
+  ok(two.same && two.fit, 'Sizes and Your gifts sit side by side without overflow');
+  await page.click('#giftsBtn'); await page.waitForTimeout(250);
+  const gTxt = await page.textContent('#paneGifts');
+  ok(gTxt.includes('from Grandma Test'), 'the Gifts tab says who each gift is from');
+  ok(!(gTxt.includes('Water bottle trio')) || gTxt.includes('You took this off your list'), 'items she deleted are flagged');
+  const nPeople = await page.locator('#paneThanks input').count();
+  ok(nPeople > 0 && (await page.textContent('#tabThanks')).includes(`0 of ${nPeople}`), 'the Thank-yous tab starts at 0 of ' + nPeople);
+  await page.click('#tabThanks'); await page.waitForTimeout(100);
+  await page.locator('#paneThanks input').first().check(); await page.waitForTimeout(250);
+  ok((await page.textContent('#tabThanks')).includes(`1 of ${nPeople}`), 'ticking a person updates the count');
+  await page.screenshot({ path: path.join(S, 'r1-thanks.png') });
+  await page.click('#giftsClose'); await page.reload(); await page.waitForTimeout(400); await as(U.lilia);
+  await page.click('#giftsBtn'); await page.click('#tabThanks'); await page.waitForTimeout(150);
+  ok((await page.textContent('#tabThanks')).includes(`1 of ${nPeople}`), 'the tick is still there after a reload');
+  await page.click('#giftsClose');
+  await as(U.tim); await page.click('#trackerBtn'); await page.waitForTimeout(250);
+  await page.click('#revealToggle'); await page.waitForTimeout(300);
+  await page.click('#trackerClose'); await as(U.lilia);
+  ok(await page.isHidden('#giftsBtn'), 'Hide again takes the button away from Lilia');
+  // reminder dates
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); delete d.profile.reveal; localStorage.setItem('mockdb', JSON.stringify(d)); });
+  const nudgeOn = async (iso) => { await page.clock.setFixedTime(new Date(iso + 'T12:00:00')); await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(400); await as(U.lilia); await page.evaluate(() => localStorage.clear && 0); return page.isVisible('#revealNudge'); };
+  const nd = {};
+  for (const d of ['2026-12-25', '2026-12-26', '2027-01-02', '2027-01-05', '2026-10-18', '2026-10-19', '2026-10-28', '2026-10-29']) {
+    await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('nudgeOff')) localStorage.removeItem(k); });
+    nd[d] = await nudgeOn(d);
+  }
+  ok(!nd['2026-12-25'] && nd['2026-12-26'] && nd['2027-01-02'] && !nd['2027-01-05'], 'Christmas reminder: starts Dec 26, still there Jan 2, gone by Jan 5');
+  ok(!nd['2026-10-18'] && nd['2026-10-19'] && nd['2026-10-28'] && !nd['2026-10-29'], 'birthday reminder: starts Oct 19, lasts 10 days');
+
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
   console.log(`\n${passed} passed, ${failed} failed`);
