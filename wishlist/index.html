@@ -212,6 +212,9 @@
     background: var(--gold); color: #2a1f1d; font-size: .72rem; font-weight: 700; letter-spacing: .03em;
     padding: 4px 10px; border-radius: 999px; box-shadow: 0 4px 10px -4px rgba(0,0,0,.35);
   }
+  .ribbon.pin { background: linear-gradient(135deg, #f3c969, #e0a526); }
+  .ribbon.love { background: color-mix(in srgb, var(--berry) 16%, var(--surface)); color: var(--berry); }
+  .ribbon.nice { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
   .pricetag {
     position: absolute; bottom: 12px; right: 12px; z-index: 1;
     background: rgba(255,255,255,.92); color: #2a1f1d; font-weight: 700; font-size: .88rem;
@@ -716,7 +719,22 @@
     <label>Notes <span class="muted">(size, color, anything else)</span>
       <textarea name="notes" rows="2" maxlength="400"></textarea>
     </label>
-    <label class="check"><input type="checkbox" name="top"> ★ I really, really want this one</label>
+    <label>How much do you want it?
+      <select name="rank">
+        <option value="">Not ranked</option>
+        <option value="must">★ Must have</option>
+        <option value="love">♥ Would love</option>
+        <option value="nice">Nice to have</option>
+      </select>
+    </label>
+    <label>Top 3 spot <span class="muted">(optional: your very favorites, in order)</span>
+      <select name="pin">
+        <option value="">Not in my Top 3</option>
+        <option value="1">#1 favorite</option>
+        <option value="2">#2</option>
+        <option value="3">#3</option>
+      </select>
+    </label>
     <label class="check"><input type="checkbox" name="idea"> <span>More than one person can pick this <span class="muted">(like candles or gift cards)</span></span></label>
     <div class="actions">
       <button type="button" class="btn ghost" id="editCancel">Cancel</button>
@@ -903,9 +921,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.30',
+  number: '1.31',
   date: 'Nov 23',
-  whatsNew: 'Small improvements behind the scenes.',
+  whatsNew: 'Rank your wishes: Must have, Would love, Nice to have, plus a Top 3.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
@@ -1479,7 +1497,8 @@ function render() {
         const tb = !b.idea && b.claim && b.claim.uid !== me.uid ? 1 : 0;
         if (ta !== tb) return ta - tb;
       }
-      if (!!a.top !== !!b.top) return a.top ? -1 : 1;
+      if ((a.pin || 9) !== (b.pin || 9)) return (a.pin || 9) - (b.pin || 9);
+      if (rankNum(a) !== rankNum(b)) return rankNum(a) - rankNum(b);
       return (b.created || 0) - (a.created || 0);
     });
 
@@ -1695,6 +1714,9 @@ function giftData() {
   for (const r of bought) { if (!byPerson.has(r.uid)) byPerson.set(r.uid, { uid: r.uid, who: r.who, rows: [] }); byPerson.get(r.uid).rows.push(r); }
   return { bought, planned, people: [...byPerson.values()].sort((a, b) => a.who.localeCompare(b.who)) };
 }
+const RANKS = { must: '★ Must have', love: '♥ Would love', nice: 'Nice to have' };
+const rankOf = (it) => it.rank || (it.top ? 'must' : '');   // older wishes only have the ★ flag
+const rankNum = (it) => ({ must: 1, love: 2, nice: 3 })[rankOf(it)] || 4;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function renderGiftsBtn() {
   const btnEl = $('giftsBtn');
@@ -1825,7 +1847,7 @@ function renderTracker() {
   }) : [el('p', { className: 'muted', textContent: trackerFilter === 'all' ? 'Nobody has picked anything yet.' : `Nothing marked "${trackerFilter}" yet.` })]));
 
   // Top wishes nobody has picked yet: where the gaps are.
-  const open = Object.values(items).filter((it) => it && it.title && it.top && !it.removed && !it.claim && !picksOf(it).length);
+  const open = Object.values(items).filter((it) => it && it.title && (rankOf(it) === 'must' || it.pin) && !it.removed && !it.claim && !picksOf(it).length);
   $('trackerOpen').hidden = !open.length;
   $('trackerOpenSummary').textContent = `${open.length} top wish${open.length === 1 ? '' : 'es'} nobody has picked yet`;
   $('trackerOpenList').replaceChildren(...open.map((it) => el('li', { textContent: it.title })));
@@ -1956,7 +1978,8 @@ function card(it, showClaims) {
     i.addEventListener('error', placeholder);
     pic.append(i);
   } else placeholder();
-  if (it.top) pic.append(el('span', { className: 'ribbon', textContent: '★ Top wish' }));
+  if (it.pin) pic.append(el('span', { className: 'ribbon pin', textContent: `#${it.pin} favorite` }));
+  else if (rankOf(it) === 'must') pic.append(el('span', { className: 'ribbon ' + rankOf(it), textContent: RANKS[rankOf(it)] }));
   if (isNewItem(it)) pic.append(el('span', { className: 'newtag', textContent: 'New' }));
   else if (isUpdatedItem(it)) pic.append(el('span', { className: 'newtag upd', textContent: 'Updated' }));
   if (it.price) pic.append(el('span', { className: 'pricetag', textContent: it.price }));
@@ -2216,7 +2239,8 @@ function openEditor(it) {
   F.idea.checked = !!it?.idea;
   F.image.value = it?.image || '';
   F.notes.value = it?.notes || '';
-  F.top.checked = !!it?.top;
+  F.rank.value = rankOf(it || {});
+  F.pin.value = it?.pin ? String(it.pin) : '';
   previewImage();
   dlg.showModal();
   focusOnDesktop(F.title);
@@ -2305,9 +2329,15 @@ form.addEventListener('submit', async (e) => {
       ...(category === 'misc' && (!editingId || catTouched) ? { catOk: true } : {}),
       image: F.image.value.trim(),
       notes: F.notes.value.trim(),
-      top: F.top.checked,
+      rank: F.pin.value && !F.rank.value ? 'must' : F.rank.value,   // a Top 3 pick is at least a Must have
+      top: (F.pin.value && !F.rank.value ? 'must' : F.rank.value) === 'must',   // kept so older pages still read it
+      pin: F.pin.value ? Number(F.pin.value) : null,
       idea: F.idea.checked,
     };
+    // Each Top 3 spot belongs to one wish: move it off whichever wish had it.
+    if (data.pin) {
+      for (const [id, o] of Object.entries(items)) if (id !== editingId && o && o.pin === data.pin) await update(ref(db, `items/${id}`), { pin: null });
+    }
     if (editingId) {
       const before = items[editingId] || {};
       // Any added, removed or changed link counts; reordering or relabeling does not.
@@ -2538,7 +2568,8 @@ $('importBtn').addEventListener('click', async () => {
       notes: d.notes || '',
       category: d.category || 'misc',
       idea: !!d.idea,
-      top: !!d.top,
+      rank: d.rank || (d.top ? 'must' : ''),
+      top: (d.rank || (d.top ? 'must' : '')) === 'must',
       occasion: d.occasion || 'anytime',
       image: img(d.image),
       created: base + (list.length - i),
