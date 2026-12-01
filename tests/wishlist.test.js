@@ -966,7 +966,11 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(!(await dbItem('Jellycats')).pin, 'clearing the Top 3 spot works');
   await as(U.grandma);
   ok((await page.textContent('#items')).includes('#1 favorite'), 'family sees the Top 3 badge');
+  await page.evaluate(() => scrollTo(0, document.querySelector('#items').getBoundingClientRect().top + scrollY - 70)); await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(S, 'k1-rank.png') });
+  await as(U.lilia); await cardBy('Stanley tumbler, 40 oz').getByText('Edit').click(); await page.waitForTimeout(600);
+  await page.evaluate(() => document.querySelector('#editForm [name=rank]').scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(S, 'k2-rank-form.png') }); await page.click('#editCancel');
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
