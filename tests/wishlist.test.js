@@ -67,7 +67,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
     await page.click('#addBtn');
     await page.fill('[name=title]', d.title); if (d.url) await page.fill('[name=url]', d.url);
     if (d.price) await page.fill('[name=price]', d.price); await page.selectOption('[name=category]', d.cat || 'misc');
-    if (d.notes) await page.fill('[name=notes]', d.notes); if (d.img) await page.fill('[name=image]', d.img); if (d.top) await page.check('[name=top]');
+    if (d.notes) await page.fill('[name=notes]', d.notes); if (d.img) await page.fill('[name=image]', d.img); if (d.top) await page.selectOption('[name=rank]', 'must'); if (d.rank) await page.selectOption('[name=rank]', d.rank); if (d.pin) await page.selectOption('[name=pin]', String(d.pin));
     await page.click('#editForm [type=submit]'); await page.waitForTimeout(80);
   };
   await add({ title: 'Stanley tumbler, 40 oz', url: 'https://www.stanley1913.com/', price: '$45', notes: 'Rose quartz color please', top: true, img: 'https://img.test/owala.jpg' });
@@ -114,8 +114,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   });
   ok(stolen === 'PERMISSION_DENIED', 'rules block undoing someone else\'s claim');
   await page.check('#hideTaken'); await page.waitForTimeout(50);
-  ok(await cardBy('belt bag').count() === 0 && await cardBy('Stanley').count() === 1, 'hide taken keeps my own claims');
+  const stanBought = await cardBy('Stanley').count() === 0;
+  ok(await cardBy('belt bag').count() === 0, 'hide taken hides what someone else claimed');
+  ok(stanBought === (await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mockdb')).items).find((i) => i.title.includes('Stanley')).claim.status === 'bought')), 'my own claim stays unless I already bought it');
   await page.uncheck('#hideTaken');
+  // v1.32: what I've already bought is hidden too; "Only mine" shows just my picks
+  const mineBefore = await page.evaluate(() => [...document.querySelectorAll('#items .card.mine')].map((c) => c.textContent.includes('You bought this')));
+  await page.check('#hideTaken'); await page.waitForTimeout(80);
+  const boughtShown = await page.evaluate(() => [...document.querySelectorAll('#items .card')].filter((c) => c.textContent.includes('You bought this')).length);
+  ok(boughtShown === 0, 'Hide taken also hides items I have bought (' + mineBefore.filter(Boolean).length + ' were showing)');
+  await page.check('#onlyMine'); await page.waitForTimeout(80);
+  const onlyN = await page.evaluate(() => [...document.querySelectorAll('#items .card')].every((c) => c.classList.contains('mine')) && document.querySelectorAll('#items .card').length);
+  ok(onlyN > 0, 'Only mine shows just my picks, including ones I bought (' + onlyN + ')');
+  await page.uncheck('#onlyMine'); await page.uncheck('#hideTaken');
 
   // Lilia: edit, filter, and still no claim info anywhere
   await as(U.lilia);
@@ -940,6 +951,39 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   }
   ok(!nd['2026-12-25'] && nd['2026-12-26'] && nd['2027-01-02'] && !nd['2027-01-05'], 'Christmas reminder: starts Dec 26, still there Jan 2, gone by Jan 5');
   ok(!nd['2026-10-18'] && nd['2026-10-19'] && nd['2026-10-28'] && !nd['2026-10-29'], 'birthday reminder: starts Oct 19, lasts 10 days');
+
+
+  // --- ranking (v1.31) ---
+  await page.clock.setFixedTime(new Date('2026-07-01T12:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300); await as(U.lilia);
+  const rk = async (title, o) => { await cardBy(title).getByText('Edit').click(); await page.waitForTimeout(150);
+    if (o.rank !== undefined) await page.selectOption('[name=rank]', o.rank); if (o.pin !== undefined) await page.selectOption('[name=pin]', o.pin);
+    await page.click('#editForm [type=submit]'); await page.waitForTimeout(250); };
+  const dbItem = (title) => page.evaluate((t) => Object.values(JSON.parse(localStorage.getItem('mockdb')).items).find((i) => i.title === t), title);
+  const stan = await dbItem('Stanley tumbler, 40 oz');
+  ok(stan.top === true, 'an item saved with the old star still reads as top');
+  await cardBy('Stanley tumbler, 40 oz').getByText('Edit').click(); await page.waitForTimeout(150);
+  ok(await page.inputValue('[name=rank]') === 'must', 'the old ★ shows as Must have when editing');
+  await page.click('#editCancel');
+  await rk('Jellycats', { rank: 'love', pin: '1' }); await rk('Stanley tumbler, 40 oz', { pin: '1' });
+  const j = await dbItem('Jellycats'), st = await dbItem('Stanley tumbler, 40 oz');
+  ok(st.pin === 1 && !j.pin, 'a Top 3 spot moves to the newest wish (no two #1s)');
+  ok(j.rank === 'love' && j.top === false, 'Would love is saved, and is not a top wish');
+  await rk('Jellycats', { pin: '2' });
+  ok((await dbItem('Jellycats')).rank === 'love' && (await dbItem('Jellycats')).pin === 2, 'a Top 3 pick on a Would love wish keeps its level');
+  const order = await page.$$eval('#items .card .ribbon', (e) => e.map((x) => x.textContent.trim()));
+  ok(order[0] === '#1 favorite' && order[1] === '#2 favorite', 'the Top 3 come first, in order');
+  await rk('Jellycats', { pin: '' });
+  ok(!(await dbItem('Jellycats')).pin, 'clearing the Top 3 spot works');
+  await rk('Jellycats', { rank: 'love' }); await rk('OUAI curl creme', { rank: 'nice' });
+  await as(U.grandma);
+  ok(!(await page.textContent('#items')).match(/Would love|Nice to have/), 'Would love and Nice to have sort the list but get no badge');
+  ok((await page.textContent('#items')).includes('#1 favorite'), 'family sees the Top 3 badge');
+  await page.evaluate(() => scrollTo(0, document.querySelector('#items').getBoundingClientRect().top + scrollY - 70)); await page.waitForTimeout(1500);
+  await page.screenshot({ path: path.join(S, 'k1-rank.png') });
+  await as(U.lilia); await cardBy('Stanley tumbler, 40 oz').getByText('Edit').click(); await page.waitForTimeout(600);
+  await page.evaluate(() => document.querySelector('#editForm [name=rank]').scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(S, 'k2-rank-form.png') }); await page.click('#editCancel');
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
