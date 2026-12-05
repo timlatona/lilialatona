@@ -166,6 +166,7 @@
 
   .stats { display: flex; flex-direction: column; gap: 6px; margin: 6px 2px 14px; }
   .statline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  .switches { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-left: auto; }
   .statline:not(:has(> :not([hidden]))) { display: none; }
   .stats .storesel select { max-width: 12rem; text-overflow: ellipsis; }
   .newpill { margin: 0; }
@@ -663,7 +664,10 @@
       </div>
       <div class="statline">
         <button id="newPill" class="newpill" type="button" aria-pressed="false" hidden></button>
-        <label class="switch" id="hideTakenWrap"><input type="checkbox" id="hideTaken"> Hide taken</label>
+        <span class="switches">
+          <label class="switch" id="onlyMineWrap"><input type="checkbox" id="onlyMine"> Only mine</label>
+          <label class="switch" id="hideTakenWrap"><input type="checkbox" id="hideTaken"> Hide taken</label>
+        </span>
       </div>
     </div>
     <div id="items" class="grid"></div>
@@ -921,9 +925,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.31',
+  number: '1.32',
   date: 'Nov 23',
-  whatsNew: 'Rank your wishes: Must have, Would love, Nice to have, plus a Top 3.',
+  whatsNew: 'Rank your wishes (Must have, Would love, Nice to have, Top 3). Hide taken now hides what you bought too, and there is an Only mine switch.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
@@ -1322,7 +1326,8 @@ function applyAuth(user) {
 function setupChrome() {
   $('addBtn').hidden = !me.owner;
   $('accessPanel').hidden = !me.owner;
-  $('hideTakenWrap').hidden = me.surprise;
+  $('hideTakenWrap').hidden = me.surprise; $('onlyMineWrap').hidden = me.surprise;
+  $('onlyMine').checked = false;
   $('hideTaken').checked = store('wishlist.hideTaken') === '1';
   $('subtitle').textContent = me.surprise
     ? `Hi ${me.name}! Add anything you're hoping for. You won't see who's getting what.`
@@ -1373,6 +1378,7 @@ function renderChips() {
 }
 
 $('newPill').addEventListener('click', () => { showNewOnly = !showNewOnly; render(); scrollTo(0, 0); });
+$('onlyMine').addEventListener('change', render);
 $('hideTaken').addEventListener('change', (e) => { store('wishlist.hideTaken', e.target.checked ? '1' : '0'); render(); });
 
 function el(tag, props = {}, ...kids) {
@@ -1474,6 +1480,7 @@ function render() {
   refreshCats();
   const showClaims = !me.surprise;
   const hideTaken = showClaims && $('hideTaken').checked;
+  const onlyMine = showClaims && $('onlyMine').checked;
   const every = Object.entries(items).map(([id, it]) => ({ id, ...it })).filter((it) => it.title);
   const all = every.filter((it) => !it.removed);
   const isMine = (it) => (it.claim && it.claim.uid === me.uid) || !!myPick(it);
@@ -1488,7 +1495,9 @@ function render() {
     .filter((it) => !showNewOnly || isNewItem(it) || isUpdatedItem(it))
     .filter((it) => showNewOnly || filter === 'all' || catOf(it) === filter || attention(it))
     .filter((it) => showNewOnly || storeFilter === 'all' || retailersOf(it).some((r) => r.key === storeFilter) || attention(it))
-    .filter((it) => !(hideTaken && !it.idea && it.claim && it.claim.uid !== me.uid))
+    // Hide taken hides what others claimed, and what I've already bought (nothing left to do). "Only mine" shows just my picks.
+    .filter((it) => !onlyMine || isMine(it))
+    .filter((it) => !(hideTaken && !onlyMine && !it.idea && it.claim && (it.claim.uid !== me.uid || it.claim.status === 'bought')))
     .sort((a, b) => {
       if (attention(a) !== attention(b)) return attention(b) - attention(a);
       if (isNewItem(a) !== isNewItem(b)) return isNewItem(a) ? -1 : 1;

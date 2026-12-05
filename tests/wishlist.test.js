@@ -114,8 +114,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   });
   ok(stolen === 'PERMISSION_DENIED', 'rules block undoing someone else\'s claim');
   await page.check('#hideTaken'); await page.waitForTimeout(50);
-  ok(await cardBy('belt bag').count() === 0 && await cardBy('Stanley').count() === 1, 'hide taken keeps my own claims');
+  const stanBought = await cardBy('Stanley').count() === 0;
+  ok(await cardBy('belt bag').count() === 0, 'hide taken hides what someone else claimed');
+  ok(stanBought === (await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mockdb')).items).find((i) => i.title.includes('Stanley')).claim.status === 'bought')), 'my own claim stays unless I already bought it');
   await page.uncheck('#hideTaken');
+  // v1.32: what I've already bought is hidden too; "Only mine" shows just my picks
+  const mineBefore = await page.evaluate(() => [...document.querySelectorAll('#items .card.mine')].map((c) => c.textContent.includes('You bought this')));
+  await page.check('#hideTaken'); await page.waitForTimeout(80);
+  const boughtShown = await page.evaluate(() => [...document.querySelectorAll('#items .card')].filter((c) => c.textContent.includes('You bought this')).length);
+  ok(boughtShown === 0, 'Hide taken also hides items I have bought (' + mineBefore.filter(Boolean).length + ' were showing)');
+  await page.check('#onlyMine'); await page.waitForTimeout(80);
+  const onlyN = await page.evaluate(() => [...document.querySelectorAll('#items .card')].every((c) => c.classList.contains('mine')) && document.querySelectorAll('#items .card').length);
+  ok(onlyN > 0, 'Only mine shows just my picks, including ones I bought (' + onlyN + ')');
+  await page.uncheck('#onlyMine'); await page.uncheck('#hideTaken');
 
   // Lilia: edit, filter, and still no claim info anywhere
   await as(U.lilia);
