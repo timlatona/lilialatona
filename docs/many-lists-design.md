@@ -1,14 +1,15 @@
 # One site, many wish lists (design for #20)
 
-Status: proposal, nothing built yet. Needs Tim's OK on the decisions at the bottom.
+Status: proposal, nothing built yet. Updated after Tim's answers: Cynthia's site stays where it is (no data move, no redirect). The goal is now the ability to create lists for other people.
 
 ## Goal
 Lilia's wish list and Cynthia's wish list run from one codebase and one Firebase project, so every feature we build (ranking, reveal, Only mine, ...) reaches both automatically. Tim creates lists; each list has its own owner, family and surprise rules.
 
-## Decisions already made
-- Cynthia's data moves into Lilia's Firebase project (copied, not moved; her old project keeps running until we've checked the copy).
-- One site, one address per list.
+## Decisions made
+- Family access is per list.
 - Only Tim creates new lists.
+- Cynthia's site (cynthiamarias.com, her own Firebase project) stays as it is. Moving her later stays possible but is not part of this work.
+- Re-sign-in for a new list's family is fine (they sign in once at the new address).
 
 ## What changes
 
@@ -32,22 +33,17 @@ Lilia's wish list and Cynthia's wish list run from one codebase and one Firebase
 - This needs one more paste of rules into the Firebase console (I'll supply the no-space version). Until it is pasted, new lists will not load.
 - As today, hiding claims from the surprise person is done by the page, not by the rules.
 
-### 4. Moving Cynthia's data
-1. Export her Realtime Database from her project as JSON.
-2. Import it under `lists/cynthia/` in Lilia's project.
-3. Her family signs in again at the new address (accounts are per project, so this is unavoidable and takes one tap each).
-4. Caveat: claims are tied to the claimer's old account id, so a claim made in the old project would show as "someone else's" after the move. Her list is new and nearly empty, so I expect none or very few. I'll check the count before moving and re-enter any by hand.
-5. Run both in parallel for a few days, then switch the redirect on and archive the old project.
+### 4. Cynthia (optional, later)
+Nothing to do now. If she ever wants to move: export her database JSON, import it under `lists/cynthia/`, and redirect her domain. Her family would sign in once at the new address.
 
 ### 5. Creating a list
 Version one: I give you a small block to paste into the Firebase console (name, owner email, surprise email, birthday). A button inside the site can come later if you make lists often.
 
 ## Order of work
-1. Move the script into a shared file, load it from `wishlist/` (no visible change; all tests must stay green).
+1. Move the script into a shared file, loaded from `wishlist/` (no visible change; all tests must stay green).
 2. Add the list id and `meta`; prefix paths; update the tests (a second list in the mock).
 3. New rules; you paste them; I test with a throwaway list.
-4. Bring Cynthia's list up to Lilia's features (this happens for free once she is on the shared code).
-5. Copy her data, parallel run, then redirect `cynthiamarias.com`.
+4. Create-a-list: the block to paste (or a button later), a first real new list for someone, with its own birthday and countdowns.
 
 Each step is its own pull request. Lilia's page is touched only in steps 1 and 2, and only internally.
 
@@ -56,8 +52,6 @@ Each step is its own pull request. Lilia's page is touched only in steps 1 and 2
 - A rules mistake could expose one list to another list's family. Mitigation: rules tests with two lists in the mock before you paste anything.
 - Anyone on both lists needs an entry on each (access is per list). That is fine for a handful of relatives.
 
-## Questions for Tim
-1. Cynthia's birthday and anything she wants counted down (Christmas, anniversary?).
-2. Should "family" be per list (recommended), or one shared family across all lists?
-3. Is a one-time re-sign-in for her family acceptable?
-4. OK to use a Cloudflare redirect for `cynthiamarias.com`?
+## Open
+- Who is the first new list for, and when is their birthday? (Only needed at step 4.)
+- Cynthia's birthday (March 30) is noted in case she moves later.
