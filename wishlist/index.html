@@ -153,6 +153,10 @@
   .switch input:checked { background: var(--pine); }
   .switch input:checked::after { transform: translateX(14px); }
   .toolbar .spacer { flex: 1; }
+  .filterbtn { cursor: pointer; font: inherit; font-size: .86rem; font-weight: 500; padding: 7px 14px; border-radius: 999px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+  .filterbtn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .filterbody { display: flex; flex-direction: column; gap: 12px; }
+  .filterbody select { width: 100%; }
   .storesel { position: relative; display: inline-flex; }
   .storesel select {
     appearance: none; -webkit-appearance: none; cursor: pointer; font: inherit; font-size: .86rem; font-weight: 500;
@@ -168,7 +172,6 @@
   .statline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
   .switches { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-left: auto; }
   .statline:not(:has(> :not([hidden]))) { display: none; }
-  .stats .storesel select { max-width: 12rem; text-overflow: ellipsis; }
   .newpill { margin: 0; }
   .stats .count { font-family: var(--display); font-size: 1.25rem; font-weight: 700; }
   .stats .hint { color: var(--muted); font-size: .88rem; }
@@ -657,10 +660,7 @@
     <div class="stats">
       <div class="statline">
         <span class="count" id="count"></span>
-        <label class="storesel" id="storeWrap" hidden>
-          <span class="sr">Store</span>
-          <select id="storeFilter" aria-label="Filter by store"></select>
-        </label>
+        <button class="filterbtn" id="filterBtn" type="button" hidden>Filter ▾</button>
       </div>
       <div class="statline">
         <button id="newPill" class="newpill" type="button" aria-pressed="false" hidden></button>
@@ -799,6 +799,18 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
+<dialog id="filterDlg" aria-labelledby="filterTitle">
+  <div class="sheet">
+    <h2 id="filterTitle">Filter the list</h2>
+    <div id="filterBody" class="filterbody"></div>
+    <div class="actions">
+      <button type="button" class="btn ghost" id="filterClear">Clear all</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" id="filterDone">Done</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="giftsDlg" aria-labelledby="giftsTitle">
   <div class="sheet">
     <div>
@@ -925,9 +937,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.32',
+  number: '1.33',
   date: 'Nov 23',
-  whatsNew: 'Rank your wishes (Must have, Would love, Nice to have, Top 3). Hide taken now hides what you bought too, and there is an Only mine switch.',
+  whatsNew: 'One Filter menu: filter by priority (Must have, Would love, ...) or by store.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
@@ -1121,8 +1133,7 @@ function store(key, value) {
 let me = null;            // { uid, email, name, owner, surprise }
 let items = {};
 let filter = store('wishlist.filter') || 'all';
-let storeFilter = store('wishlist.store') || 'all';   // a retailer key like "sephora.com"
-let storeSig = '';
+const filterVals = { level: store('wishlist.level') || 'all', store: store('wishlist.store') || 'all' };   // 'all' or a choice
 let profile = null;       // { text, imported: { deck2026: true } }
 
 // "New" and "Updated" tags: anything added or changed since this person last had the
@@ -1447,33 +1458,54 @@ const EMOJI = [
 ];
 const emojiFor = (t) => (EMOJI.find(([re]) => re.test(t)) || [, '🎁'])[1];
 
-// The store dropdown: appears once the list has links to at least two stores. Counts follow the
-// category chosen above, so "Beauty" + "Sephora (5)" tells you what you'll get.
-function renderStoreFilter(all) {
-  const everyStore = new Map();
-  for (const it of all) for (const r of retailersOf(it)) everyStore.set(r.key, r.name);
-  const inCat = all.filter((it) => filter === 'all' || catOf(it) === filter);
-  const counts = new Map();
-  for (const it of inCat) for (const r of retailersOf(it)) counts.set(r.key, (counts.get(r.key) || 0) + 1);
-  if (storeFilter !== 'all' && !everyStore.has(storeFilter)) { storeFilter = 'all'; store('wishlist.store', 'all'); }
-  const wrap = $('storeWrap');
-  wrap.hidden = everyStore.size < 2;
-  if (wrap.hidden) return;
-  const opts = [...everyStore].map(([key, name]) => ({ key, name, n: counts.get(key) || 0 }))
-    .filter((o) => o.n > 0 || o.key === storeFilter)
-    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
-  const sig = opts.map((o) => `${o.key}:${o.n}`).join('|') + '#' + storeFilter + '#' + inCat.length;
-  if (sig === storeSig) return;
-  storeSig = sig;
-  const sel = $('storeFilter');
-  sel.replaceChildren(new Option(`All stores (${inCat.length})`, 'all'), ...opts.map((o) => new Option(`${o.name} (${o.n})`, o.key)));
-  sel.value = storeFilter;
-  wrap.classList.toggle('on', storeFilter !== 'all');
+// ---------- filters ----------
+// One Filter button opens a small panel. To add another filter later, add one entry here:
+//   key, label, allLabel, options(all) -> [[value, label], ...], test(item, value), available(all), byCount (sort by count).
+// Counts beside each choice follow the category chips and every other filter that is switched on.
+const FILTERS = [
+  { key: 'level', id: 'levelFilter', label: 'Priority', allLabel: 'Any priority',
+    options: () => [['must', '★ Must have'], ['love', '♥ Would love'], ['nice', 'Nice to have'], ['top3', 'Top 3 picks'], ['none', 'Not ranked']],
+    test: (it, v) => v === 'top3' ? !!it.pin : v === 'none' ? !rankOf(it) && !it.pin : rankOf(it) === v,
+    available: (all) => all.some((it) => rankOf(it) || it.pin) },
+  { key: 'store', id: 'storeFilter', label: 'Store', allLabel: 'All stores', byCount: true,
+    options: (all) => [...new Map(all.flatMap(retailersOf).map((r) => [r.key, r.name]))],
+    test: (it, v) => retailersOf(it).some((r) => r.key === v),
+    available: (all) => new Set(all.flatMap(retailersOf).map((r) => r.key)).size >= 2 },
+];
+for (const f of FILTERS) {
+  f.sel = el('select', { id: f.id });
+  f.sel.setAttribute('aria-label', `Filter by ${f.label.toLowerCase()}`);
+  f.row = el('label', { id: `row-${f.key}`, textContent: f.label }, f.sel);
+  f.row.hidden = true;
+  f.sel.addEventListener('change', () => { filterVals[f.key] = f.sel.value; store(`wishlist.${f.key}`, f.sel.value); render(); });
+  $('filterBody').append(f.row);
 }
-$('storeFilter').addEventListener('change', (e) => {
-  storeFilter = e.target.value; store('wishlist.store', storeFilter); storeSig = '';
-  render();
-});
+const filtersOn = () => FILTERS.filter((f) => filterVals[f.key] !== 'all');
+function renderFilters(all) {
+  const inCat = all.filter((it) => filter === 'all' || catOf(it) === filter);
+  let anyAvailable = false;
+  for (const f of FILTERS) {
+    const avail = f.available(all), v = filterVals[f.key];
+    if (v !== 'all' && !(avail && f.options(all).some(([val]) => val === v))) { filterVals[f.key] = 'all'; store(`wishlist.${f.key}`, 'all'); }
+    f.row.hidden = !avail;
+    if (!avail) continue;
+    anyAvailable = true;
+    const base = inCat.filter((it) => FILTERS.every((g) => g === f || filterVals[g.key] === 'all' || g.test(it, filterVals[g.key])));
+    let opts = f.options(all).map(([val, label]) => ({ val, label, n: base.filter((it) => f.test(it, val)).length }))
+      .filter((o) => o.n > 0 || o.val === filterVals[f.key]);
+    if (f.byCount) opts = opts.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+    f.sel.replaceChildren(new Option(`${f.allLabel} (${base.length})`, 'all'), ...opts.map((o) => new Option(`${o.label} (${o.n})`, o.val)));
+    f.sel.value = filterVals[f.key];
+  }
+  const n = filtersOn().length;
+  $('filterBtn').hidden = !anyAvailable;
+  $('filterBtn').textContent = n ? `Filter · ${n} ▾` : 'Filter ▾';
+  $('filterBtn').classList.toggle('on', n > 0);
+}
+$('filterBtn').addEventListener('click', () => $('filterDlg').showModal());
+$('filterDone').addEventListener('click', () => $('filterDlg').close());
+$('filterDlg').addEventListener('click', (e) => { if (e.target === $('filterDlg')) $('filterDlg').close(); });
+$('filterClear').addEventListener('click', () => { for (const f of FILTERS) { filterVals[f.key] = 'all'; store(`wishlist.${f.key}`, 'all'); } render(); });
 
 function render() {
   if (!me) return;
@@ -1489,12 +1521,12 @@ function render() {
   const fresh = all.filter((it) => isNewItem(it) || isUpdatedItem(it));
   if (!fresh.length) showNewOnly = false;
 
-  renderStoreFilter(all);
+  renderFilters(all);
   const list = every
     .filter((it) => !it.removed || (showClaims && held(it) && (isMine(it) || me.owner)))
     .filter((it) => !showNewOnly || isNewItem(it) || isUpdatedItem(it))
     .filter((it) => showNewOnly || filter === 'all' || catOf(it) === filter || attention(it))
-    .filter((it) => showNewOnly || storeFilter === 'all' || retailersOf(it).some((r) => r.key === storeFilter) || attention(it))
+    .filter((it) => showNewOnly || FILTERS.every((f) => filterVals[f.key] === 'all' || f.test(it, filterVals[f.key])) || attention(it))
     // Hide taken hides what others claimed, and what I've already bought (nothing left to do). "Only mine" shows just my picks.
     .filter((it) => !onlyMine || isMine(it))
     .filter((it) => !(hideTaken && !onlyMine && !it.idea && it.claim && (it.claim.uid !== me.uid || it.claim.status === 'bought')))
