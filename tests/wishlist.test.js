@@ -803,6 +803,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   // --- filter by store ---
   await page.goto(ORIGIN + '/wishlist/');
   await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  const pickStore = async (v) => { await page.click('#filterBtn'); await page.selectOption('#storeFilter', v); await page.click('#filterDone'); };
   const storeOf = (href) => { try { const h = new URL(href).hostname.toLowerCase().split('.'); return h.slice(-2).join('.'); } catch (e) { return null; } };
   const expectStore = async (key, cat) => page.evaluate(([key, cat]) => {
     const t = JSON.parse(localStorage.getItem('mockdb')); const keyOf = (h) => { try { return new URL(h).hostname.toLowerCase().split('.').slice(-2).join('.'); } catch (e) { return null; } };
@@ -813,20 +814,20 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); d.items.multi1 = { title: 'Two-store test item', created: Date.now(), category: 'misc', catOk: true, url: 'https://www.target.com/p/x', links: [{ url: 'https://www.amazon.com/dp/Y', label: 'Amazon' }] };
     d.items.odd1 = { title: 'Unknown-store item', created: Date.now(), category: 'misc', catOk: true, url: 'https://www.moroccanoil.com/hair' }; localStorage.setItem('mockdb', JSON.stringify(d)); });
   await as(U.lilia);
-  ok(await page.isVisible('#storeWrap') && (await page.textContent('#storeFilter')).includes('All stores'), 'a store dropdown appears when there are links to several stores');
+  ok(await page.isVisible('#filterBtn') && (await page.textContent('#storeFilter')).includes('All stores'), 'a store dropdown appears when there are links to several stores');
   const storeOpts = await page.$$eval('#storeFilter option', (os) => os.map((o) => [o.value, o.textContent]));
   const sephoraN = await expectStore('sephora.com', 'all');
   ok(storeOpts.some(([v, t]) => v === 'sephora.com' && t === `Sephora (${sephoraN})`) && sephoraN >= 5, `Sephora is listed with its real count (${sephoraN})`);
   ok(storeOpts[1][0] === 'sephora.com', 'the store with the most items is listed first');
   ok(storeOpts.some(([v, t]) => v === 'hollisterco.com' && t.startsWith('Hollister (')) && storeOpts.some(([v, t]) => v === 'pacsun.com' && t.startsWith('PacSun (')) && storeOpts.some(([v, t]) => v === 'moroccanoil.com' && t.startsWith('Moroccanoil (')), 'known stores get their proper names, unknown sites are capitalized');
   await page.screenshot({ path: path.join(S, 's1-store-bar.png') });
-  await page.selectOption('#storeFilter', 'sephora.com'); await page.waitForTimeout(250);
+  await pickStore('sephora.com'); await page.waitForTimeout(250);
   const sephoraCards = await page.$$eval('.card', (c) => c.length);
   const sephoraTitles = await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('mockdb')); const keyOf = (h) => { try { return new URL(h).hostname.toLowerCase().split('.').slice(-2).join('.'); } catch (e) { return null; } };
     return Object.values(t.items).filter((it) => it.title && !it.removed && [it.url, ...Object.values(it.links || {}).map((l) => l && l.url)].filter(Boolean).some((u) => keyOf(u) === 'sephora.com')).map((it) => it.title).sort(); });
   const shownTitles = (await page.$$eval('.card h3', (hs) => hs.map((h) => h.textContent))).sort();
   ok(sephoraCards === sephoraN && JSON.stringify(shownTitles) === JSON.stringify(sephoraTitles), 'choosing Sephora shows exactly the Sephora items, including one that is also sold elsewhere');
-  ok(await page.evaluate(() => document.getElementById('storeWrap').classList.contains('on')), 'the dropdown looks switched on while filtering');
+  ok(await page.evaluate(() => document.getElementById('filterBtn').classList.contains('on') && document.getElementById('filterBtn').textContent.includes('1')), 'the Filter button looks switched on while filtering');
   await page.screenshot({ path: path.join(S, 's2-store-sephora.png') });
   await page.getByRole('button', { name: 'Beauty', exact: true }).click(); await page.waitForTimeout(250);
   const sephoraBeauty = await expectStore('sephora.com', 'beauty');
@@ -838,14 +839,14 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(await page.$$eval('.card', (c) => c.length) === sephoraN, 'back to All categories, still only Sephora');
   await page.reload(); await page.waitForTimeout(500);
   ok(await page.inputValue('#storeFilter') === 'sephora.com' && await page.$$eval('.card', (c) => c.length) === sephoraN, 'the choice is remembered');
-  await page.selectOption('#storeFilter', 'all'); await page.waitForTimeout(250);
+  await pickStore('all'); await page.waitForTimeout(250);
   ok(await page.$$eval('.card', (c) => c.length) > sephoraN, 'All stores shows everything again');
-  await page.selectOption('#storeFilter', 'amazon.com'); await page.waitForTimeout(250);
+  await pickStore('amazon.com'); await page.waitForTimeout(250);
   ok(await page.locator('.card', { hasText: 'Two-store test item' }).count() === 1, 'an item with two stores shows under the second one');
-  await page.selectOption('#storeFilter', 'target.com'); await page.waitForTimeout(250);
+  await pickStore('target.com'); await page.waitForTimeout(250);
   ok(await page.locator('.card', { hasText: 'Two-store test item' }).count() === 1, 'and under the first');
-  await as(U.grandma); await page.selectOption('#storeFilter', 'sephora.com'); await page.waitForTimeout(250);
-  ok(await page.isVisible('#storeWrap') && await page.$$eval('.card', (c) => c.length) >= 1, 'family get the store filter too');
+  await as(U.grandma); await pickStore('sephora.com'); await page.waitForTimeout(250);
+  ok(await page.isVisible('#filterBtn') && await page.$$eval('.card', (c) => c.length) >= 1, 'family get the store filter too');
   await page.screenshot({ path: path.join(S, 's3-store-family.png') });
   await page.evaluate(() => localStorage.setItem('wishlist.store', 'gone-store.com')); await page.reload(); await page.waitForTimeout(500);
   ok(await page.inputValue('#storeFilter') === 'all', 'a remembered store that no longer exists is quietly reset');
@@ -855,7 +856,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); for (const [k, it] of Object.entries(d.items)) { it.url = it.url ? 'https://www.sephora.com/x' + k : ''; delete it.links; } localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.removeItem('wishlist.store'); });
   await as(U.lilia);
-  ok(await page.isHidden('#storeWrap'), 'with links to only one store, there is no dropdown to clutter things');
+  ok(await page.evaluate(() => document.getElementById('row-store').hidden), 'with links to only one store, there is no store choice to clutter things');
   // --- a calmer top of the page ---
   await page.clock.setFixedTime(new Date('2026-07-01T12:00:00'));
   await page.goto(ORIGIN + '/wishlist/');
@@ -869,8 +870,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok((await page.textContent('#profileCard')).includes('Sizes & favorites') && (await page.textContent('#trackerBtn')).includes('Gift tracker'), 'and both titles are readable');
   ok(await page.evaluate(() => document.getElementById('profileCard').scrollWidth <= document.getElementById('profileCard').clientWidth + 1), 'neither button overflows');
   ok(await top('.toolbar:not([aria-hidden])') < 75, 'the pinned filter bar is just the category buttons (under 75 px)');
-  ok(await page.evaluate(() => !document.querySelector('.toolbar').contains(document.getElementById('storeWrap'))), 'the store dropdown is no longer in the pinned bar');
-  ok(await page.evaluate(() => document.querySelector('.stats').contains(document.getElementById('storeFilter'))), 'it sits beside the count instead');
+  ok(await page.evaluate(() => !document.querySelector('.toolbar').contains(document.getElementById('filterBtn'))), 'the Filter button is not in the pinned bar');
+  ok(await page.evaluate(() => document.querySelector('.stats').contains(document.getElementById('filterBtn'))), 'it sits beside the count instead');
   ok(!(await page.evaluate(() => document.getElementById('intro'))), 'the extra hint line under the count is gone');
   ok((await page.textContent('#subtitle')).includes("Lilia can't see what's taken"), 'the "Lilia can\'t see" reassurance lives in the greeting now');
   ok(await firstCardTop() < 520, `the first wish starts well up the page for the organizer (${await firstCardTop()} px)`);
@@ -984,6 +985,41 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await as(U.lilia); await cardBy('Stanley tumbler, 40 oz').getByText('Edit').click(); await page.waitForTimeout(600);
   await page.evaluate(() => document.querySelector('#editForm [name=rank]').scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(S, 'k2-rank-form.png') }); await page.click('#editCancel');
+
+
+  // --- Filter menu: priority (v1.33) ---
+  await page.clock.setFixedTime(new Date('2026-07-01T12:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('wishlist.')) localStorage.removeItem(k); });
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); const ids = Object.keys(d.items).filter((k) => d.items[k].title && !d.items[k].removed);
+    ids.forEach((k, i) => { delete d.items[k].pin; delete d.items[k].top; d.items[k].rank = i % 4 === 0 ? 'must' : i % 4 === 1 ? 'love' : i % 4 === 2 ? 'nice' : ''; });
+    d.items[ids[0]].pin = 1; localStorage.setItem('mockdb', JSON.stringify(d)); });
+  await page.reload(); await page.waitForTimeout(500); await as(U.grandma);
+  ok(await page.isVisible('#filterBtn'), 'family have one Filter button');
+  await page.click('#filterBtn');
+  ok(await page.isVisible('#levelFilter') && await page.isVisible('#row-level'), 'the panel has a Priority choice');
+  const lv = await page.$$eval('#levelFilter option', (os) => os.map((o) => [o.value, o.textContent]));
+  ok(lv[0][0] === 'all' && lv.some(([v]) => v === 'must') && lv.some(([v]) => v === 'top3'), 'it lists Must have, Top 3 and the rest');
+  const mustN = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mockdb')).items).filter((i) => i.title && !i.removed && i.rank === 'must').length);
+  await page.selectOption('#levelFilter', 'must'); await page.waitForTimeout(250);
+  const shownN = await page.$$eval('.card:not(.removed)', (c) => c.length);  // a wish Lilia removed that you picked always stays visible, so you notice ok(shownN === mustN && mustN > 0, `Must have shows exactly the Must have wishes (${mustN}, showing ${shownN})`);
+  await page.click('#filterDone'); await page.waitForTimeout(100);
+  ok((await page.textContent('#filterBtn')).includes('1') && await page.evaluate(() => document.getElementById('filterBtn').classList.contains('on')), 'the button shows one filter is on');
+  await pickStore('sephora.com'); await page.waitForTimeout(250);
+  ok((await page.textContent('#filterBtn')).includes('2'), 'Priority and Store can be combined (button says 2)');
+  const both = await page.$$eval('.card', (c) => c.length);
+  ok(both <= mustN, `combined result is no bigger than either alone (${both})`);
+  await page.click('#filterBtn'); await page.click('#filterClear'); await page.waitForTimeout(250);
+  ok(!(await page.evaluate(() => document.getElementById('filterBtn').classList.contains('on'))) && (await page.$$eval('.card', (c) => c.length)) > mustN, 'Clear all puts everything back');
+  await page.click('#filterDone');
+  await page.click('#filterBtn'); await page.selectOption('#levelFilter', 'top3'); await page.click('#filterDone'); await page.waitForTimeout(250);
+  const topN = await page.$$eval('.card:not(.removed)', (c) => c.length); ok(topN === 1, 'Top 3 picks shows just the pinned wish (' + topN + ')');
+  await page.reload(); await page.waitForTimeout(500); await as(U.grandma);
+  ok(await page.inputValue('#levelFilter') === 'top3', 'the choice is remembered');
+  await page.setViewportSize({ width: 320, height: 700 }); await page.click('#filterBtn'); await page.waitForTimeout(200);
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'the panel fits at 320px');
+  await page.screenshot({ path: path.join(S, 'f1-filter-panel.png') });
+  await page.click('#filterClear'); await page.click('#filterDone'); await page.setViewportSize({ width: 390, height: 844 });
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
