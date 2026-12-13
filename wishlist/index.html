@@ -92,7 +92,7 @@
   .countdown {
     display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 500;
     background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 5px 12px;
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); max-width: 100%; flex: none;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); max-width: 100%; min-width: 0; overflow-wrap: anywhere;
   }
   .who { font-size: .82rem; opacity: .85; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex: 1 1 8rem; }
   .who .email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -477,7 +477,7 @@
     body:has(#list[hidden]) .hero { padding-bottom: 60px; }
     h1 { font-size: clamp(2.1rem, 11vw, 2.8rem); margin: 16px 0 4px; }
     .subtitle { font-size: .93rem; }
-    .countdown { font-size: .76rem; padding: 4px 10px; white-space: nowrap; }
+    .countdown { font-size: .76rem; padding: 4px 10px; }
     .who { font-size: .78rem; }
     .center { padding: 22px 18px; }
 
@@ -538,7 +538,7 @@
     .actions .btn { flex: 1; padding: 12px 18px; }
   }
   @keyframes sheet { from { transform: translateY(100%); } }
-  @media (max-width: 400px) {
+  @media (max-width: 600px) {
     .who .email { display: none; }
   }
 </style>
@@ -937,9 +937,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.34',
+  number: '1.35',
   date: 'Nov 23',
-  whatsNew: 'Fixed the countdown pill text spilling out on some phones.',
+  whatsNew: 'Countdown pills now wrap instead of spilling out, and the email is hidden on phones.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
