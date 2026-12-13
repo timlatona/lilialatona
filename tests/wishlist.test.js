@@ -1021,6 +1021,34 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.screenshot({ path: path.join(S, 'f1-filter-panel.png') });
   await page.click('#filterClear'); await page.click('#filterDone'); await page.setViewportSize({ width: 390, height: 844 });
 
+
+  // --- countdown pills never spill out of their bubble (v1.34) ---
+  await page.clock.setFixedTime(new Date('2026-12-13T10:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
+  // The test browser's fallback font is narrower than the real one on phones, so widen the letters to match.
+  const spill = async () => page.evaluate(() => {
+    const bad = [];
+    for (const c of document.querySelectorAll('#countdowns .countdown')) {
+      const r = c.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(c); const tr = t.getBoundingClientRect();
+      if (tr.right > r.right + 0.5 || tr.left < r.left - 0.5 || r.right > innerWidth + 0.5) bad.push(c.textContent.trim());
+    }
+    const w = document.getElementById('who'), p = document.getElementById('countdowns');
+    const wr = w.getBoundingClientRect(), pr = p.getBoundingClientRect();
+    const overlap = !w.hidden && wr.width > 0 && [...p.children].some((c) => { const r = c.getBoundingClientRect(); return r.right > wr.left + 0.5 && r.left < wr.right && r.bottom > wr.top + 0.5 && r.top < wr.bottom - 0.5; });
+    return { bad, overlap, wide: document.documentElement.scrollWidth > innerWidth };
+  });
+  for (const [who, name] of [[U.tim, 'Tim'], [U.grandma, 'Grandma'], [U.lilia, 'Lilia']]) {
+    await as(who);
+    await page.addStyleTag({ content: '.hero .countdown, .hero .who { letter-spacing: .12em !important; }' });
+    for (const wdt of [320, 360, 375, 390, 414, 430, 768]) {
+      await page.setViewportSize({ width: wdt, height: 800 }); await page.waitForTimeout(80);
+      const r = await spill();
+      ok(r.bad.length === 0 && !r.overlap && !r.wide, `${name} at ${wdt}px: both pills fit inside their bubbles, clear of Sign out ${r.bad.join('|')}`);
+    }
+  }
+  await page.setViewportSize({ width: 430, height: 800 }); await page.screenshot({ path: path.join(S, 'p1-pills-430.png'), clip: { x: 0, y: 0, width: 430, height: 260 } });
+  await page.setViewportSize({ width: 390, height: 844 });
+
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
   console.log(`\n${passed} passed, ${failed} failed`);
