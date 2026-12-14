@@ -91,8 +91,8 @@
   .who { padding-top: 6px; }
   .countdown {
     display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 500;
-    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 5px 12px;
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); max-width: 100%; min-width: 0; overflow-wrap: anywhere;
+    background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.24); border-radius: 999px; padding: 5px 12px;
+    text-shadow: none; text-decoration: none; max-width: 100%; min-width: 0; overflow-wrap: anywhere;
   }
   .who { font-size: .82rem; opacity: .85; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex: 1 1 8rem; }
   .who .email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -937,7 +937,7 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.35',
+  number: '1.36',
   date: 'Nov 23',
   whatsNew: 'Countdown pills now wrap instead of spilling out, and the email is hidden on phones.',
 };
@@ -1217,7 +1217,7 @@ const COUNTDOWN_DAYS = { birthday: 366, christmas: 75 };
     { key: 'birthday', days: until(9, 18), text: (n) => (n === 0 ? '🎂 Happy birthday, Lilia!' : `🎂 ${plural(n)} until Lilia’s birthday`) },
     { key: 'christmas', days: until(11, 25), text: (n) => (n === 0 ? '🎄 Merry Christmas!' : `🎄 ${plural(n)} until Christmas`) },
   ].filter((e) => e.days <= COUNTDOWN_DAYS[e.key]).sort((x, y) => x.days - y.days);   // soonest first
-  $('countdowns').replaceChildren(...events.map((e) => el('span', { className: 'countdown', textContent: e.text(e.days) })));
+  $('countdowns').replaceChildren(...events.map((e) => el('span', { className: 'countdown' }, el('span', { textContent: e.text(e.days) }))));
 })();
 
 // ---------- auth ----------
