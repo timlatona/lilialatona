@@ -486,7 +486,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok((await page.textContent('h1')).includes('wish list is live'), 'the link target page loads');
 
   // --- categories ---
-  const pageSrc = fs.readFileSync(path.join(ROOT, 'wishlist', 'index.html'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(ROOT, 'wishlist', 'app.js'), 'utf8');
   const guess = new Function(pageSrc.slice(pageSrc.indexOf('// <guesser>'), pageSrc.indexOf('// </guesser>')) + '; return guessCategory;')();
   { // the guesser against her real deck items
     let agree = 0, sorted = 0, wouldMove = 0, miscCount = 0;
@@ -1048,6 +1048,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   }
   await page.setViewportSize({ width: 430, height: 800 }); await page.screenshot({ path: path.join(S, 'p1-pills-430.png'), clip: { x: 0, y: 0, width: 430, height: 260 } });
   await page.setViewportSize({ width: 390, height: 844 });
+
+
+  // --- the page and its script are released together (v1.37) ---
+  { const html = fs.readFileSync(path.join(ROOT, 'wishlist', 'index.html'), 'utf8'), js = fs.readFileSync(path.join(ROOT, 'wishlist', 'app.js'), 'utf8');
+    const want = js.match(/number: '([0-9.]+)'/)[1], got = (html.match(/src="app\.js\?v=([0-9.]+)"/) || [])[1];
+    ok(want === got, `index.html loads app.js?v=${got}, matching the version ${want} (bump both together, so phones never mix old and new)`); }
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
