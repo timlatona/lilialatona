@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.36',
+  number: '1.37',
   date: 'Nov 23',
-  whatsNew: 'Countdown pills now wrap instead of spilling out, and the email is hidden on phones.',
+  whatsNew: 'The Store filter has a No link choice for wishes without a web address.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
@@ -545,15 +545,17 @@ const emojiFor = (t) => (EMOJI.find(([re]) => re.test(t)) || [, '🎁'])[1];
 // One Filter button opens a small panel. To add another filter later, add one entry here:
 //   key, label, allLabel, options(all) -> [[value, label], ...], test(item, value), available(all), byCount (sort by count).
 // Counts beside each choice follow the category chips and every other filter that is switched on.
+const noLink = (it) => !linksOf(it).length;
 const FILTERS = [
   { key: 'level', id: 'levelFilter', label: 'Priority', allLabel: 'Any priority',
     options: () => [['must', '★ Must have'], ['love', '♥ Would love'], ['nice', 'Nice to have'], ['top3', 'Top 3 picks'], ['none', 'Not ranked']],
     test: (it, v) => v === 'top3' ? !!it.pin : v === 'none' ? !rankOf(it) && !it.pin : rankOf(it) === v,
     available: (all) => all.some((it) => rankOf(it) || it.pin) },
   { key: 'store', id: 'storeFilter', label: 'Store', allLabel: 'All stores', byCount: true,
-    options: (all) => [...new Map(all.flatMap(retailersOf).map((r) => [r.key, r.name]))],
-    test: (it, v) => retailersOf(it).some((r) => r.key === v),
-    available: (all) => new Set(all.flatMap(retailersOf).map((r) => r.key)).size >= 2 },
+    // "No link" finds wishes with no web address at all (things to buy in a shop, or still to look up).
+    options: (all) => [...new Map(all.flatMap(retailersOf).map((r) => [r.key, r.name])), ...(all.some(noLink) ? [['_nolink', 'No link']] : [])],
+    test: (it, v) => v === '_nolink' ? noLink(it) : retailersOf(it).some((r) => r.key === v),
+    available: (all) => new Set(all.flatMap(retailersOf).map((r) => r.key)).size + (all.some(noLink) ? 1 : 0) >= 2 },
 ];
 for (const f of FILTERS) {
   f.sel = el('select', { id: f.id });
@@ -576,7 +578,7 @@ function renderFilters(all) {
     const base = inCat.filter((it) => FILTERS.every((g) => g === f || filterVals[g.key] === 'all' || g.test(it, filterVals[g.key])));
     let opts = f.options(all).map(([val, label]) => ({ val, label, n: base.filter((it) => f.test(it, val)).length }))
       .filter((o) => o.n > 0 || o.val === filterVals[f.key]);
-    if (f.byCount) opts = opts.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+    if (f.byCount) opts = opts.sort((a, b) => (a.val === '_nolink') - (b.val === '_nolink') || b.n - a.n || a.label.localeCompare(b.label));   // "No link" always last
     f.sel.replaceChildren(new Option(`${f.allLabel} (${base.length})`, 'all'), ...opts.map((o) => new Option(`${o.label} (${o.n})`, o.val)));
     f.sel.value = filterVals[f.key];
   }
