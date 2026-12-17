@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0f1f45">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wish list">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Lilia's Wish List</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -937,9 +943,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.36',
+  number: '1.37',
   date: 'Nov 23',
-  whatsNew: 'Countdown pills now wrap instead of spilling out, and the email is hidden on phones.',
+  whatsNew: 'You can add the wish list to your Home Screen like an app.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
