@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.37',
+  number: '1.38',
   date: 'Nov 23',
-  whatsNew: 'The Store filter has a No link choice for wishes without a web address.',
+  whatsNew: 'You can add the wish list to your Home Screen like an app.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
