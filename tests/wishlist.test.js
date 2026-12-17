@@ -1076,6 +1076,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(mf.touch && mf.cap === 'yes', 'iPhone Home Screen tags are present');
   const iconOk = await page.evaluate(async (icons) => (await Promise.all(icons.map(async (i) => { const r = await fetch(new URL(i, document.baseURI)); return r.ok && r.headers.get('content-type').includes('png'); }))).every(Boolean), [...mf.j.icons.map((i) => i.src), 'icons/icon-180.png']);
   ok(iconOk, 'all three icon files are served as PNGs');
+  const favLinks = await page.evaluate(() => [...document.querySelectorAll('link[rel=icon]')].map((l) => l.getAttribute('href')));
+  ok(fs.existsSync(path.join(ROOT, 'favicon.ico')) && fs.existsSync(path.join(ROOT, 'wishlist', 'icons', 'icon-32.png')) && favLinks.length >= 2, 'the browser-tab icon files exist and are linked');
 
   // --- the organizer can reveal on any day, e.g. Dec 24, not only after Dec 26 ---
   await page.clock.setFixedTime(new Date('2026-12-24T09:00:00'));
