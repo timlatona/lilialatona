@@ -1068,6 +1068,27 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(nlShown === nl && nl >= 1 && (await page.textContent('#items')).includes('pottery class') && !(await page.textContent('#items')).includes('Has link test'), `No link shows only wishes without a link (${nlShown} of ${nl})`);
   await page.click('#filterBtn'); await page.click('#filterClear'); await page.click('#filterDone');
 
+
+  // --- Home Screen app (v1.38) ---
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
+  const mf = await page.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); const r = await fetch(l.href); return { ok: r.ok, j: await r.json(), touch: !!document.querySelector('link[rel=apple-touch-icon]'), cap: document.querySelector('meta[name=apple-mobile-web-app-capable]').content }; });
+  ok(mf.ok && mf.j.display === 'standalone' && mf.j.start_url === '/wishlist/' && mf.j.scope === '/wishlist/', 'the web app manifest loads and opens the wish list full screen');
+  ok(mf.touch && mf.cap === 'yes', 'iPhone Home Screen tags are present');
+  const iconOk = await page.evaluate(async (icons) => (await Promise.all(icons.map(async (i) => { const r = await fetch(new URL(i, document.baseURI)); return r.ok && r.headers.get('content-type').includes('png'); }))).every(Boolean), [...mf.j.icons.map((i) => i.src), 'icons/icon-180.png']);
+  ok(iconOk, 'all three icon files are served as PNGs');
+
+  // --- the organizer can reveal on any day, e.g. Dec 24, not only after Dec 26 ---
+  await page.clock.setFixedTime(new Date('2026-12-24T09:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(400); await as(U.tim);
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); if (d.profile) delete d.profile.reveal; localStorage.setItem('mockdb', JSON.stringify(d)); });
+  await page.reload(); await page.waitForTimeout(400); await as(U.tim);
+  await page.click('#trackerBtn'); await page.waitForTimeout(250);
+  ok((await page.textContent('#revealToggle')) === 'Reveal to Lilia', 'on Dec 24 the Reveal button is there');
+  await page.click('#revealToggle'); await page.waitForTimeout(300); await page.click('#trackerClose');
+  await as(U.lilia);
+  ok(await page.isVisible('#giftsBtn'), 'and Lilia gets "Your gifts" straight away, before Dec 26');
+  await as(U.tim); await page.click('#trackerBtn'); await page.waitForTimeout(250); await page.click('#revealToggle'); await page.waitForTimeout(300); await page.click('#trackerClose');
+
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
   console.log(`\n${passed} passed, ${failed} failed`);
