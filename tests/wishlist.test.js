@@ -854,7 +854,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.setViewportSize({ width: 320, height: 700 });
   ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'and none at 320px');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); for (const [k, it] of Object.entries(d.items)) { it.url = it.url ? 'https://www.sephora.com/x' + k : ''; delete it.links; } localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.removeItem('wishlist.store'); });
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); for (const [k, it] of Object.entries(d.items)) { it.url = 'https://www.sephora.com/x' + k; delete it.links; } localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.removeItem('wishlist.store'); });
   await as(U.lilia);
   ok(await page.evaluate(() => document.getElementById('row-store').hidden), 'with links to only one store, there is no store choice to clutter things');
   // --- a calmer top of the page ---
@@ -1007,7 +1007,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok((await page.textContent('#filterBtn')).includes('1') && await page.evaluate(() => document.getElementById('filterBtn').classList.contains('on')), 'the button shows one filter is on');
   await pickStore('sephora.com'); await page.waitForTimeout(250);
   ok((await page.textContent('#filterBtn')).includes('2'), 'Priority and Store can be combined (button says 2)');
-  const both = await page.$$eval('.card', (c) => c.length);
+  const both = await page.$$eval('.card:not(.removed)', (c) => c.length);
   ok(both <= mustN, `combined result is no bigger than either alone (${both})`);
   await page.click('#filterBtn'); await page.click('#filterClear'); await page.waitForTimeout(250);
   ok(!(await page.evaluate(() => document.getElementById('filterBtn').classList.contains('on'))) && (await page.$$eval('.card', (c) => c.length)) > mustN, 'Clear all puts everything back');
@@ -1054,6 +1054,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   { const html = fs.readFileSync(path.join(ROOT, 'wishlist', 'index.html'), 'utf8'), js = fs.readFileSync(path.join(ROOT, 'wishlist', 'app.js'), 'utf8');
     const want = js.match(/number: '([0-9.]+)'/)[1], got = (html.match(/src="app\.js\?v=([0-9.]+)"/) || [])[1];
     ok(want === got, `index.html loads app.js?v=${got}, matching the version ${want} (bump both together, so phones never mix old and new)`); }
+  // --- Store filter: No link (v1.37) ---
+  await page.clock.setFixedTime(new Date('2026-07-01T12:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('wishlist.')) localStorage.removeItem(k);
+    const d = JSON.parse(localStorage.getItem('mockdb')); d.items.nolink1 = { title: 'Shop-only test: pottery class', created: Date.now(), category: 'misc', catOk: true }; d.items.hasl = { title: 'Has link test', created: Date.now(), category: 'misc', catOk: true, url: 'https://www.target.com/p/z' };
+    localStorage.setItem('mockdb', JSON.stringify(d)); });
+  await page.reload(); await page.waitForTimeout(500); await as(U.grandma);
+  const nl = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mockdb')).items).filter((i) => i.title && !i.removed && !i.url && !(i.links && i.links.length)).length);
+  ok((await page.$$eval('#storeFilter option', (os) => os.map((o) => o.value))).includes('_nolink'), 'the Store list has a "No link" choice when some wishes have no link');
+  await page.click('#filterBtn'); await page.selectOption('#storeFilter', '_nolink'); await page.click('#filterDone'); await page.waitForTimeout(250);
+  const nlShown = await page.$$eval('.card:not(.removed)', (c) => c.length);
+  ok(nlShown === nl && nl >= 1 && (await page.textContent('#items')).includes('pottery class') && !(await page.textContent('#items')).includes('Has link test'), `No link shows only wishes without a link (${nlShown} of ${nl})`);
+  await page.click('#filterBtn'); await page.click('#filterClear'); await page.click('#filterDone');
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
