@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.38',
+  number: '1.39',
   date: 'Nov 23',
-  whatsNew: 'You can add the wish list to your Home Screen like an app.',
+  whatsNew: 'The little icon in your browser tab.',
 };
 
 const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
