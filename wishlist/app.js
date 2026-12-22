@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.40',
+  number: '1.41',
   date: 'Nov 23',
-  whatsNew: 'Behind the scenes: getting ready for lists for other people.',
+  whatsNew: 'Behind the scenes: the site can now host a list for another person.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -37,9 +37,20 @@ const LIST = {
   birthday: { month: 9, day: 18 },   // month is 0-based: 9 = October
 };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+// Which list is this page showing? Lilia's lives at the top of the database (so nothing of hers moves);
+// every other list lives under lists/<id>/ and is reached at lilialatona.com/<id>.
+const listParam = (new URLSearchParams(location.search).get('list') || '').toLowerCase();
+const LIST_ID = /^[a-z0-9-]{2,30}$/.test(listParam) && listParam !== 'lilia' ? listParam : 'lilia';
+const DBP = LIST_ID === 'lilia' ? '' : `lists/${LIST_ID}/`;
+LIST.id = LIST_ID;
+if (DBP) {
+  history.replaceState(null, '', `/${LIST_ID}`);   // show the pretty address (404.html sent us here)
+  for (const m of document.querySelectorAll('link[rel=manifest]')) m.remove();   // the app icon is Lilia's
+}
+const dbRef = (path) => ref(db, DBP + path);
 const OWNERS = LIST.owners;
 const ORGANIZER_EMAILS = LIST.organizers;
-const SURPRISE_FOR = LIST.surpriseFor;
+
 // Fill in the words on the page that name the list's person (the page ships with Lilia's as the default).
 function applyListText() {
   const fill = (t) => t.replace(/\{name\}/g, LIST.name).replace(/\{obj\}/g, LIST.obj).replace(/\{poss\}/g, LIST.poss);
@@ -275,12 +286,13 @@ if (window.visualViewport) {
 }
 
 // ---------- version + what's new ----------
-{
+function renderFooter() {
   const foot = document.getElementById('siteFoot');
   const how = document.createElement('a');
-  how.href = 'how-it-works/'; how.target = '_blank'; how.rel = 'noopener'; how.textContent = 'How it works';
-  foot.append(`${LIST.name}'s wish list · v${VERSION.number} · updated ${VERSION.date} · `, how);
+  how.href = '/wishlist/how-it-works/'; how.target = '_blank'; how.rel = 'noopener'; how.textContent = 'How it works';
+  foot.replaceChildren(`${LIST.name}'s wish list · v${VERSION.number} · updated ${VERSION.date} · `, how);
 }
+renderFooter();
 (function whatsNew() {
   let seen = null;
   try { seen = localStorage.getItem('wishlist.version'); } catch (e) {}
@@ -304,7 +316,7 @@ if ('IntersectionObserver' in window) {
 // Both pills show together, the one coming up soonest first: Lilia's birthday (Oct 18) all year
 // round, and Christmas once it's within 75 days. Change the numbers to show either earlier or later.
 const COUNTDOWN_DAYS = { birthday: 366, christmas: 75 };
-(function countdown() {
+function renderCountdowns() {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const until = (month, day) => {
@@ -318,7 +330,8 @@ const COUNTDOWN_DAYS = { birthday: 366, christmas: 75 };
     { key: 'christmas', days: until(11, 25), text: (n) => (n === 0 ? '🎄 Merry Christmas!' : `🎄 ${plural(n)} until Christmas`) },
   ].filter((e) => e.days <= COUNTDOWN_DAYS[e.key]).sort((x, y) => x.days - y.days);   // soonest first
   $('countdowns').replaceChildren(...events.map((e) => el('span', { className: 'countdown' }, el('span', { textContent: e.text(e.days) }))));
-})();
+}
+renderCountdowns();
 
 // ---------- auth ----------
 
@@ -384,29 +397,58 @@ function applyAuth(user) {
     me = null;
     $('who').hidden = true;
     $('addBtn').hidden = true;
-    $('subtitle').textContent = "Things she's hoping for, all in one place.";
+    $('subtitle').textContent = DBP ? 'Sign in to see this list.' : "Things she's hoping for, all in one place.";
     return show('signedOut');
   }
   const email = (user.email || '').toLowerCase();
+  if (!DBP) return beginList(user, email);
+  // Someone else's list: its settings (name, owners, birthday...) come from the database first.
+  show('loading');
+  let started = false;
+  unsubs.push(onValue(ref(db, `${DBP}meta`), (snap) => {
+    const m = snap.val();
+    if (!m) { $('deniedEmail').textContent = email; return show('denied'); }
+    applyMeta(m);
+    if (started) return;
+    started = true;
+    beginList(user, email);
+  }, () => { $('deniedEmail').textContent = email; show('denied'); }));
+}
+
+// Settings saved in the database as lists/<id>/meta. Emails are stored with commas for dots (like access/).
+const fromKey = (k) => k.replace(/,/g, '.').toLowerCase();
+function applyMeta(m) {
+  const emails = (o) => Object.keys(o || {}).filter((k) => o[k] === true).map(fromKey);
+  LIST.name = m.name || LIST.name; LIST.obj = m.obj || 'them'; LIST.poss = m.poss || 'their';
+  LIST.organizerLabel = m.organizerLabel || 'the organizer';
+  LIST.birthday = m.birthday || LIST.birthday;
+  LIST.surpriseFor = (m.surpriseFor || '').toLowerCase();
+  OWNERS.splice(0, OWNERS.length, ...emails(m.owners));
+  ORGANIZER_EMAILS.splice(0, ORGANIZER_EMAILS.length, ...emails(m.organizers));
+  applyListText(); renderCountdowns(); renderFooter();
+  if (me) { me.owner = OWNERS.includes(me.email); me.surprise = me.email === LIST.surpriseFor; }
+}
+
+function beginList(user, email) {
   me = {
     uid: user.uid,
     email,
     name: (user.displayName || email).split(' ')[0],
     fullName: user.displayName || email.split('@')[0],
     owner: OWNERS.includes(email),
-    surprise: email === SURPRISE_FOR,
+    surprise: email === LIST.surpriseFor,
   };
   $('whoEmail').textContent = email;
   $('who').hidden = false;
   show('loading');
 
-  unsubs.push(onValue(ref(db, 'items'), (snap) => {
+  unsubs.push(onValue(dbRef('items'), (snap) => {
     tmark('list data arrived');
     items = snap.val() || {};
     if (me && me.owner) {
       // A removed item is kept only until its claimer has seen the heads-up.
       for (const [id, it] of Object.entries(items)) {
-        if (it && it.removed && !it.claim && !Object.keys(it.picks || {}).length) remove(ref(db, `items/${id}`)).catch(() => {});
+        if (it && it.removed && !it.claim && !Object.keys(it.picks || {}).length) remove(dbRef(`items/${id}`)).catch(() => {});
       }
     }
     render();
@@ -419,7 +461,8 @@ function applyAuth(user) {
     show('denied');
   }));
 
-  unsubs.push(onValue(ref(db, 'profile'), (snap) => {
+  if (DBP && me.owner) unsubs.push(onValue(dbRef('access/emails'), (snap) => { listAccess = snap.val() || {}; renderListAccess(); }, () => {}));
+  unsubs.push(onValue(dbRef('profile'), (snap) => {
     profile = snap.val() || {};
     profileDenied = false;
     refreshCats(); renderChips();
@@ -434,9 +477,31 @@ function applyAuth(user) {
 
 // ---------- list ----------
 
+// Who can see this list. Lilia's is managed on the home page; every other list manages its own people here.
+let listAccess = {};
+function renderListAccess() {
+  const own = !!DBP && me && me.owner;
+  $('accessHome').hidden = !!DBP;
+  $('accessList').hidden = !own;
+  if (!own) return;
+  $('accessPeople').replaceChildren(...Object.keys(listAccess).filter((k) => listAccess[k] === true).sort().map((k) => el('li', {},
+    el('span', { textContent: fromKey(k) }),
+    btn('Remove', 'small ghost', () => confirm(`Remove ${fromKey(k)} from this list?`) && remove(dbRef(`access/emails/${k}`)).catch((e) => alert(`That didn't save (${e.code || e.message}).`))))));
+  if (!Object.values(listAccess).some(Boolean)) $('accessPeople').replaceChildren(el('li', { className: 'muted', textContent: 'Nobody yet. Owners always have access.' }));
+}
+$('accessAdd').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('accessEmail').value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return alert('That doesn’t look like an email address.');
+  if (OWNERS.includes(email)) { $('accessEmail').value = ''; return alert(`${email} already has full access.`); }
+  try { await set(dbRef(`access/emails/${email.replaceAll('.', ',')}`), true); $('accessEmail').value = ''; }
+  catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
+});
+
 function setupChrome() {
   $('addBtn').hidden = !me.owner;
   $('accessPanel').hidden = !me.owner;
+  renderListAccess();
   $('hideTakenWrap').hidden = me.surprise; $('onlyMineWrap').hidden = me.surprise;
   $('onlyMine').checked = false;
   $('hideTaken').checked = store('wishlist.hideTaken') === '1';
@@ -767,7 +832,7 @@ $('askForm').addEventListener('submit', async (e) => {
   const n = favToday();
   setFavToday(n + 1);   // counted first so the next question shows straight away
   try {
-    await set(ref(db, `profile/favorites/${key}`), { a, at: Date.now() });
+    await set(dbRef(`profile/favorites/${key}`), { a, at: Date.now() });
     toast(n + 1 >= FAV_PER_DAY ? "That's all for today. Thanks! ✨" : 'Saved. One more! ✨');
     renderAsk();
   } catch (err) { setFavToday(n); alert(`That didn't save (${err.code || err.message}).`); }
@@ -790,7 +855,7 @@ function favRow(q, open) {
     const input = el('input', { value: favText(key), maxLength: 80, placeholder: q.q });
     input.setAttribute('aria-label', q.q);
     const save = async () => {
-      try { await (input.value.trim() ? set(ref(db, `profile/favorites/${key}`), { a: input.value.trim().slice(0, 80), at: Date.now() }) : remove(ref(db, `profile/favorites/${key}`))); favEditing = null; renderFavList(); }
+      try { await (input.value.trim() ? set(dbRef(`profile/favorites/${key}`), { a: input.value.trim().slice(0, 80), at: Date.now() }) : remove(dbRef(`profile/favorites/${key}`))); favEditing = null; renderFavList(); }
       catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
@@ -814,9 +879,8 @@ function renderFavList() {
 // The surprise ends when the organizer presses Reveal (profile/reveal). Then Lilia gets a "Your gifts"
 // popup: who gave what, and a thank-you checklist (profile/thanks/<giver's uid>). Owners already write
 // profile/ and everyone on the list can read it, so there are no database rule changes.
-const ORGANIZER_LABEL = LIST.organizerLabel;   // what the list's person calls the organizer, for "Ask Dad to reveal..."
 const REVEAL_WINDOW_DAYS = 10;   // how long after each date the reminders show (until the reveal)
-const REVEAL_NUDGES = [
+const revealNudges = () => [
   { month: 11, day: 26, gifts: 'Christmas', over: 'Christmas is over' },
   { month: LIST.birthday.month, day: LIST.birthday.day + 1, gifts: 'birthday', over: `${cap(LIST.poss)} birthday is over` },
 ];
@@ -827,7 +891,7 @@ const thanked = (uid) => !!(profile && profile.thanks && profile.thanks[uid]);
 // organizer to reveal. Only while nothing has been revealed.
 function revealNudge() {
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  for (const n of REVEAL_NUDGES) for (const y of [now.getFullYear(), now.getFullYear() - 1]) {
+  for (const n of revealNudges()) for (const y of [now.getFullYear(), now.getFullYear() - 1]) {
     const days = Math.round((today - new Date(y, n.month, n.day)) / 864e5);
     if (days >= 0 && days < REVEAL_WINDOW_DAYS) return { key: `${y}-${n.gifts}`, ...n };
   }
@@ -842,7 +906,7 @@ function renderRevealNudge() {
   if (row.hidden) return;
   row.dataset.key = key;
   $('revealNudgeText').textContent = who === 'lilia'
-    ? `🎁 The ${n.gifts} gifts are in! Ask ${ORGANIZER_LABEL} to reveal who gave what.`
+    ? `🎁 The ${n.gifts} gifts are in! Ask ${LIST.organizerLabel} to reveal who gave what.`
     : `🎁 ${n.over}. Ready to show ${LIST.name} who gave what?`;
   $('revealNudgeGo').hidden = who !== 'organizer';
 }
@@ -898,7 +962,7 @@ function renderGifts() {
     const box = el('input', { type: 'checkbox', checked: thanked(p.uid), disabled: !canTick });
     box.setAttribute('aria-label', `Thanked ${p.who}`);
     box.addEventListener('change', async () => {
-      try { await (box.checked ? set(ref(db, `profile/thanks/${p.uid}`), { at: Date.now() }) : remove(ref(db, `profile/thanks/${p.uid}`))); }
+      try { await (box.checked ? set(dbRef(`profile/thanks/${p.uid}`), { at: Date.now() }) : remove(dbRef(`profile/thanks/${p.uid}`))); }
       catch (err) { box.checked = !box.checked; alert(`That didn't save (${err.code || err.message}).`); }
     });
     return el('label', { className: 'trow thankrow' + (thanked(p.uid) ? ' done' : '') }, box,
@@ -933,7 +997,7 @@ $('revealToggle').addEventListener('click', async () => {
   const on = revealed();
   if (!confirm(on ? `Hide the gifts from ${LIST.name} again?` : `Show ${LIST.name} who gave ${LIST.obj} what? You can hide it again later.`)) return;
   try {
-    await (on ? remove(ref(db, 'profile/reveal')) : set(ref(db, 'profile/reveal'), { on: true, at: Date.now(), by: me.uid }));
+    await (on ? remove(dbRef('profile/reveal')) : set(dbRef('profile/reveal'), { on: true, at: Date.now(), by: me.uid }));
     toast(on ? 'Hidden again' : 'Revealed ✓');
   } catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
 });
@@ -1051,7 +1115,7 @@ $('shareEmail').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(text); body = '(Paste the list here.)'; note = 'List copied. Paste it into the email.'; }
     catch (e) { body = text.slice(0, 700) + '\n…'; note = 'That list is long, so the email has only the start. Use Copy for the whole thing.'; }
   }
-  openMail(`mailto:${SURPRISE_FOR}?subject=${encodeURIComponent('Gifts and who they’re from')}&body=${encodeURIComponent(body)}`);
+  openMail(`mailto:${LIST.surpriseFor}?subject=${encodeURIComponent('Gifts and who they’re from')}&body=${encodeURIComponent(body)}`);
   if (note) toast(note, 4500);
 });
 
@@ -1144,7 +1208,7 @@ function card(it, showClaims) {
 
 function claimFoot(it, mine, taken) {
   const foot = el('div', { className: 'foot' });
-  const claimRef = ref(db, `items/${it.id}/claim`);
+  const claimRef = dbRef(`items/${it.id}/claim`);
   if (mine && it.removed) {
     foot.append(el('div', { className: 'notice warn' },
       el('p', {}, el('b', { textContent: `${LIST.name} took this off ${LIST.poss} list.` }), "If you haven't bought it yet, you can skip it."),
@@ -1184,7 +1248,7 @@ function ideaFoot(it) {
   const foot = el('div', { className: 'foot' });
   const picks = picksOf(it).sort((a, b) => (a.at || 0) - (b.at || 0));
   const mineP = myPick(it);
-  const pickRef = ref(db, `items/${it.id}/picks/${me.uid}`);
+  const pickRef = dbRef(`items/${it.id}/picks/${me.uid}`);
 
   if (it.removed) {
     if (mineP) {
@@ -1234,7 +1298,7 @@ function openPick(it) {
 $('pickCancel').addEventListener('click', () => pickDlg.close());
 pickDlg.addEventListener('click', (e) => { if (e.target === pickDlg) pickDlg.close(); });
 $('pickRemove').addEventListener('click', async () => {
-  try { await remove(ref(db, `items/${pickingId}/picks/${me.uid}`)); pickDlg.close(); }
+  try { await remove(dbRef(`items/${pickingId}/picks/${me.uid}`)); pickDlg.close(); }
   catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
 });
 pickForm.addEventListener('submit', async (e) => {
@@ -1246,7 +1310,7 @@ pickForm.addEventListener('submit', async (e) => {
   save.disabled = true;
   try {
     const prev = ((items[pickingId] || {}).picks || {})[me.uid];   // keep "bought" when only the note changes
-    await set(ref(db, `items/${pickingId}/picks/${me.uid}`), { name: me.fullName, note, at: Date.now(), ...(prev && prev.status ? { status: prev.status } : {}) });
+    await set(dbRef(`items/${pickingId}/picks/${me.uid}`), { name: me.fullName, note, at: Date.now(), ...(prev && prev.status ? { status: prev.status } : {}) });
     pickDlg.close();
     if (first) confetti(innerWidth / 2, innerHeight / 2);
   } catch (err) {
@@ -1258,7 +1322,7 @@ pickForm.addEventListener('submit', async (e) => {
 
 async function claim(it, button) {
   const rect = button.getBoundingClientRect();
-  const res = await runTransaction(ref(db, `items/${it.id}/claim`), (cur) => {
+  const res = await runTransaction(dbRef(`items/${it.id}/claim`), (cur) => {
     if (cur && cur.uid !== me.uid) return; // someone else got there first
     return { uid: me.uid, name: me.fullName, status: 'planning', at: Date.now() };
   });
@@ -1283,7 +1347,7 @@ function confetti(x, y) {
 }
 
 function ownerFoot(it) {
-  const itemRef = ref(db, `items/${it.id}`);
+  const itemRef = dbRef(`items/${it.id}`);
   if (it.removed) {
     return el('div', { className: 'owner' },
       btn('Put it back', 'small ghost', () => update(itemRef, { removed: null })),
@@ -1450,7 +1514,7 @@ async function resolveCategory() {
   const base = slugify(label) || 'category';
   let key = base, n = 2;
   while (taken.has(key)) key = `${base}-${n++}`;
-  await set(ref(db, `profile/categories/${key}`), { label: label.slice(0, 24), at: Date.now() });
+  await set(dbRef(`profile/categories/${key}`), { label: label.slice(0, 24), at: Date.now() });
   return key;
 }
 
@@ -1479,16 +1543,16 @@ form.addEventListener('submit', async (e) => {
     };
     // Each Top 3 spot belongs to one wish: move it off whichever wish had it.
     if (data.pin) {
-      for (const [id, o] of Object.entries(items)) if (id !== editingId && o && o.pin === data.pin) await update(ref(db, `items/${id}`), { pin: null });
+      for (const [id, o] of Object.entries(items)) if (id !== editingId && o && o.pin === data.pin) await update(dbRef(`items/${id}`), { pin: null });
     }
     if (editingId) {
       const before = items[editingId] || {};
       // Any added, removed or changed link counts; reordering or relabeling does not.
       const changed = ['title', 'price', 'image', 'notes'].some((k) => (before[k] || '') !== data[k])
         || linkSet(before) !== linkSet(data);
-      await update(ref(db, `items/${editingId}`), changed ? { ...data, updated: serverTimestamp(), updatedBy: me.uid } : data);
+      await update(dbRef(`items/${editingId}`), changed ? { ...data, updated: serverTimestamp(), updatedBy: me.uid } : data);
     }
-    else await set(push(ref(db, 'items')), { ...data, created: serverTimestamp(), by: me.uid });
+    else await set(push(dbRef('items')), { ...data, created: serverTimestamp(), by: me.uid });
     dlg.close();
   } catch (err) {
     alert(err.userMessage || `That didn't save (${err.code || err.message}).`);
@@ -1560,7 +1624,7 @@ $('tidyApply').addEventListener('click', async () => {
   if (!Object.keys(updates).length) return;
   const b = $('tidyApply'); b.disabled = true;
   try {
-    await update(ref(db, 'items'), updates); $('tidyDlg').close();
+    await update(dbRef('items'), updates); $('tidyDlg').close();
     toast(moved ? `Moved ${moved} item${moved === 1 ? '' : 's'} ✓` : 'Okay, leaving everything in Misc ✓');
   } catch (err) { alert(`That didn't save (${err.code || err.message}).`); b.disabled = false; }
 });
@@ -1570,7 +1634,7 @@ $('tidyKeep').addEventListener('click', async () => {
   for (const it of tidyItems()) updates[`${it.id}/catOk`] = true;
   if (!Object.keys(updates).length) return;
   const b = $('tidyKeep'); b.disabled = true;
-  try { await update(ref(db, 'items'), updates); toast('Okay, leaving them in Misc ✓'); }
+  try { await update(dbRef('items'), updates); toast('Okay, leaving them in Misc ✓'); }
   catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
   finally { b.disabled = false; }
 });
@@ -1637,14 +1701,14 @@ $('profileEdit').addEventListener('click', () => {
 $('profileCancel').addEventListener('click', () => profileDlg.close());
 $('profileForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  try { await set(ref(db, 'profile/text'), e.target.elements.text.value.trim()); profileDlg.close(); }
+  try { await set(dbRef('profile/text'), e.target.elements.text.value.trim()); profileDlg.close(); }
   catch (err) { alert(`That didn't save (${err.code || err.message}). Have the new database rules been published?`); }
 });
 
 // ---------- one-time batches from Lilia (her deck, then links she sends) ----------
 // Each batch file adds items and/or updates existing ones by title. An owner taps once to
 // apply it; profile/imported/<id> records that it's done so it never runs twice.
-const BATCHES = ['deck-2026.json', 'links-2026-11-13.json', 'photos-2026-11-14.json', 'christmas-2026.json'];
+const BATCHES = DBP ? [] : ['deck-2026.json', 'links-2026-11-13.json', 'photos-2026-11-14.json', 'christmas-2026.json'];   // Lilia's one-time imports
 const batchCache = {};
 async function loadBatch(file) {
   if (!batchCache[file]) batchCache[file] = fetch(file, { cache: 'no-store' }).then((r) => r.json());
@@ -1685,10 +1749,10 @@ $('importBtn').addEventListener('click', async () => {
   b.disabled = true;
   try {
     // Mark it first so a second tap (or a second device) can't apply it twice.
-    await set(ref(db, `profile/imported/${batch.id}`), true);
-    if (batch.profile && !(profile && profile.text)) await set(ref(db, 'profile/text'), batch.profile);
+    await set(dbRef(`profile/imported/${batch.id}`), true);
+    if (batch.profile && !(profile && profile.text)) await set(dbRef('profile/text'), batch.profile);
     // Photo names are 'name' (birthday deck folder) or 'folder/name'.
-    const img = (name) => (name ? new URL(`img/${name.includes('/') ? name : `deck/${name}`}.jpg`, location.href).href : '');
+    const img = (name) => (name ? new URL(`/wishlist/img/${name.includes('/') ? name : `deck/${name}`}.jpg`, location.origin).href : '');
     const live = Object.entries(items).filter(([, it]) => it && !it.removed);
     const missed = [];
     for (const u of batch.updates || []) {
@@ -1698,11 +1762,11 @@ $('importBtn').addEventListener('click', async () => {
       if (patch.image) patch.image = img(patch.image);
       // Only flag "updated since you picked this" when something a buyer relies on changed.
       const matters = ['title', 'url', 'links', 'price', 'notes'].some((k) => k in patch);
-      await update(ref(db, `items/${hit[0]}`), matters ? { ...patch, updated: serverTimestamp(), updatedBy: me.uid } : patch);
+      await update(dbRef(`items/${hit[0]}`), matters ? { ...patch, updated: serverTimestamp(), updatedBy: me.uid } : patch);
     }
     const list = batch.items || [];
     const base = Date.now();
-    await Promise.all(list.map((d, i) => set(push(ref(db, 'items')), {
+    await Promise.all(list.map((d, i) => set(push(dbRef('items')), {
       title: d.title,
       url: d.url || '',
       ...(d.urlLabel ? { urlLabel: d.urlLabel } : {}),

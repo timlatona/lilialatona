@@ -18,7 +18,8 @@ function startServer() {
     const file = path.normalize(path.join(ROOT, p));
     if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end('no'); }
     fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404); return res.end('not found'); }
+      // like GitHub Pages: an address that doesn't exist gets 404.html (with a 404 status)
+      if (err) return fs.readFile(path.join(ROOT, '404.html'), (e2, d2) => { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(e2 ? 'not found' : d2); });
       res.writeHead(200, { 'Content-Type': types[path.extname(file).toLowerCase()] || 'application/octet-stream' }); res.end(data);
     });
   });
@@ -29,6 +30,7 @@ const U = {
   tim:    { uid: 'u-tim', email: 'latona@gmail.com', displayName: 'Tim Latona' },
   grandma:{ uid: 'u-gma', email: 'grandma.test@gmail.com', displayName: 'Grandma Test' },
   aunt:   { uid: 'u-aunt', email: 'aunt.test@gmail.com', displayName: 'Aunt Test' },
+  cynthia:{ uid: 'u-cyn', email: 'cynthiamarias@gmail.com', displayName: 'Cynthia Marias' },
 };
 let passed = 0, failed = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++; else { failed++; process.exitCode = 1; } };
@@ -480,7 +482,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await as(U.grandma);
   const how = page.locator('#siteFoot a');
   ok(await how.count() === 1 && (await how.textContent()) === 'How it works', 'footer has a How it works link');
-  ok((await how.getAttribute('href')) === 'how-it-works/' && (await how.getAttribute('target')) === '_blank' && (await how.getAttribute('rel')) === 'noopener', 'link goes to how-it-works/ in a new tab');
+  ok((await how.getAttribute('href')) === '/wishlist/how-it-works/' && (await how.getAttribute('target')) === '_blank' && (await how.getAttribute('rel')) === 'noopener', 'link goes to how-it-works/ in a new tab');
   ok(/v\d+\.\d+ · updated/.test(await page.textContent('#siteFoot')), 'footer still shows the version');
   await page.goto(ORIGIN + '/wishlist/how-it-works/'); await page.waitForSelector('h1', { timeout: 20000 });
   ok((await page.textContent('h1')).includes('wish list is live'), 'the link target page loads');
@@ -1096,6 +1098,62 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
   const tplBad = await page.evaluate(() => [...document.querySelectorAll('[data-tpl]')].filter((e) => e.textContent !== e.dataset.tpl.replace(/\{name\}/g, 'Lilia').replace(/\{obj\}/g, 'her').replace(/\{poss\}/g, 'her')).map((e) => e.textContent));
   ok(tplBad.length === 0 && (await page.title()) === "Lilia's Wish List" && (await page.textContent('h1')).replace(/\s+/g, ' ').trim() === "Lilia's wish list", 'the page still says Lilia everywhere it did, now filled in from one place');
+
+
+  // --- a list for someone else: lilialatona.com/tim (v1.41) ---
+  await page.clock.setFixedTime(new Date('2026-07-01T12:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('wishlist.')) localStorage.removeItem(k);
+    const d = JSON.parse(localStorage.getItem('mockdb')); d.lists = { tim: { meta: { name: 'Tim', obj: 'him', poss: 'his', organizerLabel: 'Cynthia', surpriseFor: 'latona@gmail.com',
+      owners: { 'latona@gmail,com': true, 'cynthiamarias@gmail,com': true }, organizers: { 'cynthiamarias@gmail,com': true }, birthday: { month: 2, day: 21 } } } };
+    localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.setItem('mockUser', 'null'); });
+  const rootItemsBefore = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mockdb')).items || {}).length);
+  await page.goto(ORIGIN + '/tim'); await page.waitForTimeout(500);
+  ok(new URL(page.url()).pathname === '/tim', 'lilialatona.com/tim shows the list at its own address');
+  ok((await page.textContent('#subtitle')).includes('Sign in to see this list'), 'signed out, it says nothing about anyone in particular');
+  await as(U.tim);
+  ok((await page.title()) === "Tim's Wish List" && (await page.textContent('h1')).replace(/\s+/g, ' ').trim() === "Tim's wish list", "Tim's list says Tim, not Lilia");
+  ok((await page.$$eval('#countdowns .countdown', (e) => e.map((x) => x.textContent))).some((t) => t.includes('until Tim’s birthday')), 'with his own birthday countdown');
+  ok(!(await page.textContent('body')).includes('Lilia') || (await page.textContent('#siteFoot')).includes("Tim's wish list"), 'and no Lilia in the footer');
+  ok(await page.isVisible('#addBtn') && await page.isVisible('#accessList'), 'he can add wishes and manage who sees the list');
+  ok(await page.isHidden('#trackerBtn'), "he is the surprise, so he has no Gift tracker");
+  await add({ title: 'Telescope for stargazing', price: '$120' });
+  const where = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); return { inList: Object.values((d.lists.tim || {}).items || {}).some((i) => i.title === 'Telescope for stargazing'), inRoot: Object.values(d.items || {}).some((i) => i.title === 'Telescope for stargazing') }; });
+  ok(where.inList && !where.inRoot, "his wish is saved under his list, never in Lilia's");
+  await as(U.grandma);
+  ok(await page.isVisible('#denied'), 'someone not on his list is turned away');
+  await as(U.tim);
+  await page.fill('#accessEmail', U.grandma.email); await page.click('#accessAdd [type=submit]'); await page.waitForTimeout(300);
+  ok((await page.textContent('#accessPeople')).includes(U.grandma.email), 'Tim adds Grandma to his list from the page');
+  await as(U.grandma);
+  ok(await page.isVisible('#list') && (await page.textContent('#items')).includes('Telescope'), 'now she sees his list');
+  await cardBy('Telescope').getByText("I'll get this").click(); await page.waitForTimeout(250);
+  ok((await cardBy('Telescope').textContent()).includes("You're getting this"), 'and can pick a gift');
+  await as(U.tim);
+  ok(!(await cardBy('Telescope').textContent()).match(/Grandma|getting|Taken|bought/i), 'Tim cannot see who is getting what (his own surprise)');
+  await as(U.cynthia);
+  ok(await page.isVisible('#trackerBtn') && (await page.textContent('#trackerPreview')).includes('planning'), 'Cynthia, the organizer, sees the Gift tracker');
+  await page.click('#trackerBtn'); await page.waitForTimeout(250);
+  ok((await page.textContent('#trackerList')).includes('Grandma Test') && (await page.textContent('#revealToggle')) === 'Reveal to Tim', 'it shows who picked what, and Reveal to Tim');
+  await page.click('#trackerClose');
+  await as(U.aunt);
+  ok(await page.isVisible('#denied'), 'someone only on another list is turned away from his');
+  await page.goto(ORIGIN + '/wishlist/'); await page.evaluate((u) => localStorage.setItem('mockUser', JSON.stringify(u)), U.tim); await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isVisible('#list') && (await page.textContent('h1')).includes("Lilia's") && !(await page.url()).includes('list='), "Lilia's own list still opens at /wishlist/ as before");
+  ok(!(await page.textContent('#items')).includes('Telescope'), "Tim's wishes never show up on Lilia's list");
+  const rootItemsAfter = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mockdb')).items || {}).length);
+  ok(rootItemsAfter === rootItemsBefore, "Lilia's own data was not touched");
+  await page.evaluate((u) => localStorage.setItem('mockUser', JSON.stringify(u)), U.tim); await page.goto(ORIGIN + '/nosuchlist'); await page.waitForTimeout(500);
+  ok(await page.isVisible('#denied'), 'a list that does not exist just says no');
+  await page.goto(ORIGIN + '/x'); await page.waitForTimeout(300);
+  ok((await page.textContent('body')).includes('Page not found'), 'and a made-up page says not found');
+  await page.goto(ORIGIN + '/wishlist/');
+
+
+  // --- the database rules file and its paste-ready copy agree (v1.41) ---
+  { const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase', 'database.rules.json'), 'utf8'));
+    const compact = fs.readFileSync(path.join(ROOT, 'firebase', 'database.rules.compact.json'), 'utf8').trim();
+    ok(JSON.stringify(rules).replace(/ /g, '') === compact, 'database.rules.compact.json (the no-spaces copy to paste on a phone) matches database.rules.json');
+    ok(!!rules.rules.lists && !!rules.rules.lists.$list.meta && /auth\.token\.email == 'latona@gmail\.com'/.test(rules.rules.lists.$list.meta['.write']) && !/meta\/owners/.test(rules.rules.lists.$list.meta['.write']), 'only Tim can create or change a list (its meta)'); }
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
