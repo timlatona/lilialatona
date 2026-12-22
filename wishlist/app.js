@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.42',
-  date: 'Nov 23',
-  whatsNew: 'One sign-in shows your lists; switch between them. Lists for other people can now be created.',
+  number: '1.43',
+  date: 'Dec 22',
+  whatsNew: 'Fixes for lists other than Lilia’s: no Lilia imports, and categories start blank.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -400,6 +400,7 @@ function applyAuth(user) {
   profile = null;
   if (!user) {
     memberships = {};
+    canSeeLilia = false;
     me = null;
     $('who').hidden = true;
     $('addBtn').hidden = true;
@@ -443,6 +444,8 @@ function startList(user, email) {
     started = true;
     beginList(user, email);
     renderListSwitch();
+    // Her family are managed on the home page, which doesn't record memberships, so just ask: can they read it?
+    readOnce('profile/reveal').then(() => { if (me && me.email === email) { canSeeLilia = true; renderListSwitch(); } }, () => {});
   }, () => { $('deniedEmail').textContent = email; show('denied'); }));
 }
 
@@ -450,6 +453,7 @@ function startList(user, email) {
 const SUPER = 'latona@gmail.com';
 const RESERVED = ['lilia', 'wishlist', 'trivia', 'favicon', 'img', 'firebase', 'tests'];
 const PRONOUNS = { he: ['him', 'his'], she: ['her', 'her'], they: ['them', 'their'] };
+let canSeeLilia = false;
 const readOnce = (path) => new Promise((res, rej) => {
   let un = null;
   un = onValue(ref(db, path), (snap) => { setTimeout(() => un && un(), 0); res(snap.val()); }, rej);
@@ -493,6 +497,8 @@ $('syncLilia').addEventListener('click', async () => {
 function renderListSwitch() {
   const opts = new Map(Object.entries(memberships).map(([id, m]) => [id, m]));
   if (!opts.has(LIST_ID)) opts.set(LIST_ID, { name: LIST.name, role: 'member' });
+  // Anyone who can open Lilia's list gets it in the menu, however and whenever they were added.
+  if (me && (canSeeLilia || LILIA.owners.includes(me.email)) && !opts.has('lilia')) opts.set('lilia', { name: LILIA.name, role: 'owner', mine: me.email === LILIA.surpriseFor });
   const label = (id, m) => (m.mine ? `My list (${m.name || id})` : `${m.name || id}'s list`);
   const sorted = [...opts].sort(([, a], [, b]) => (!!b.mine - !!a.mine) || (a.name || '').localeCompare(b.name || ''));
   const row = $('listSwitchRow'), sel = $('listSwitch');
@@ -611,7 +617,7 @@ let CATS = [], CAT_LABEL = {}, chipSig = '';
 
 // Built-ins, then ones people added, then any that only exist on items, then Misc.
 function refreshCats() {
-  const out = [...DEFAULT_CATS];
+  const out = DBP ? [] : [...DEFAULT_CATS];   // other people's lists start blank and add their own
   const have = new Set(['misc', ...out.map((c) => c.key)]);
   const custom = Object.entries((profile && profile.categories) || {})
     .filter(([k, v]) => v && v.label && !have.has(k)).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
@@ -859,7 +865,7 @@ const FAV_Q = [
   { key: 'pen', label: 'Pen or marker', q: "What's your favorite pen or marker?" },
   { key: 'skincare', label: 'Skincare or body product', q: "What's a skincare or body product you'd happily get again?" },
   { key: 'bag', label: 'Bag brand', q: 'What bag or backpack brand do you like?' },
-  { key: 'lovedgift', label: 'A gift she still loves', q: "What's a gift you got once and still love?" },
+  { key: 'lovedgift', label: 'A favorite past gift', q: "What's a gift you got once and still love?" },
   { key: 'notgift', label: 'Rather not get', q: "Is there something you'd rather NOT get as a gift?" },
   { key: 'candy', label: 'Candy', q: "What's your favorite candy?" },
   { key: 'drink', label: 'Drink order', q: "What's your go-to drink order (boba, coffee, anything)?" },
@@ -1141,7 +1147,7 @@ function renderTracker() {
         el('div', { className: 'tx' },
           el('div', { className: 'tt', textContent: r.title + (r.price ? ` · ${r.price}` : '') }),
           r.note ? el('div', { className: 'tn', textContent: r.note }) : null,
-          r.removed ? el('span', { className: 'badge gone', textContent: 'Removed from her list' }) : null),
+          r.removed ? el('span', { className: 'badge gone', textContent: `Removed from ${LIST.poss} list` }) : null),
         el('span', { className: 'badge ' + r.status, textContent: r.status === 'bought' ? '✓ Bought' : 'Planning' }))));
   }) : [el('p', { className: 'muted', textContent: trackerFilter === 'all' ? 'Nobody has picked anything yet.' : `Nothing marked "${trackerFilter}" yet.` })]));
 
@@ -1564,7 +1570,7 @@ function showCatHint(text) { const h = $('catHint'); h.textContent = text || '';
 function setupCategoryField(it) {
   refreshCats();
   catTouched = false; guessShown = false; showCatHint('');
-  catDefault = it ? catOf(it) : (filter !== 'all' && CAT_LABEL[filter] ? filter : '');
+  catDefault = it ? catOf(it) : (filter !== 'all' && CAT_LABEL[filter] ? filter : (CATS.length === 1 ? 'misc' : ''));   // only Misc: don't make them pick
   fillCatSelect(catDefault);
   $('newCatRow').hidden = true; F.newCat.required = false; F.newCat.value = '';
 }
@@ -1659,12 +1665,15 @@ function toast(msg, ms = 2600) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms);
 }
 // Items someone chose to keep in Misc (catOk) are never offered again.
+// A guess only counts if this list actually has that category.
+const guessFor = (it) => { const k = guessCategory(it); return k && CAT_LABEL[k] ? k : null; };
 const tidyItems = () => Object.entries(items).map(([id, it]) => ({ id, ...it })).filter((it) => it.title && !it.removed && catOf(it) === 'misc' && !it.catOk);
 
 function renderTidy() {
   const panel = $('tidyPanel');
   if (!me || !me.owner) { panel.hidden = true; return; }
-  const n = tidyItems().filter((it) => guessCategory(it)).length;
+  refreshCats();
+  const n = tidyItems().filter((it) => guessFor(it)).length;
   panel.hidden = n === 0;
   if (n) $('tidyText').textContent = `${n} thing${n === 1 ? '' : 's'} in Misc`;
 }
@@ -1693,7 +1702,7 @@ function tidyRow(it, guess) {
 }
 $('tidyBtn').addEventListener('click', () => {
   refreshCats();
-  const all = tidyItems().map((it) => ({ it, guess: guessCategory(it) }));
+  const all = tidyItems().map((it) => ({ it, guess: guessFor(it) }));
   const list = $('tidyList');
   list.replaceChildren(); tidyRows = [];
   for (const { it, guess } of all.filter((x) => x.guess)) list.append(tidyRow(it, guess));
@@ -1800,7 +1809,7 @@ $('profileForm').addEventListener('submit', async (e) => {
 // ---------- one-time batches from Lilia (her deck, then links she sends) ----------
 // Each batch file adds items and/or updates existing ones by title. An owner taps once to
 // apply it; profile/imported/<id> records that it's done so it never runs twice.
-const BATCHES = DBP ? [] : ['deck-2026.json', 'links-2026-11-13.json', 'photos-2026-11-14.json', 'christmas-2026.json'];   // Lilia's one-time imports
+const BATCHES = ['deck-2026.json', 'links-2026-11-13.json', 'photos-2026-11-14.json', 'christmas-2026.json'];   // Lilia's one-time imports
 const batchCache = {};
 async function loadBatch(file) {
   if (!batchCache[file]) batchCache[file] = fetch(file, { cache: 'no-store' }).then((r) => r.json());
@@ -1819,7 +1828,7 @@ async function renderImport() {
   }
   const done = (profile && profile.imported) || {};
   pendingBatch = null;
-  for (const file of BATCHES) {
+  for (const file of DBP ? [] : BATCHES) {   // DBP is only known after sign-in, so check it here
     try {
       const b = await loadBatch(file);
       if (!done[b.id]) { pendingBatch = b; break; }
