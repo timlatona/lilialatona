@@ -1091,6 +1091,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(await page.isVisible('#giftsBtn'), 'and Lilia gets "Your gifts" straight away, before Dec 26');
   await as(U.tim); await page.click('#trackerBtn'); await page.waitForTimeout(250); await page.click('#revealToggle'); await page.waitForTimeout(300); await page.click('#trackerClose');
 
+
+  // --- words that name the list's person come from one place (v1.40) ---
+  await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
+  const tplBad = await page.evaluate(() => [...document.querySelectorAll('[data-tpl]')].filter((e) => e.textContent !== e.dataset.tpl.replace(/\{name\}/g, 'Lilia').replace(/\{obj\}/g, 'her').replace(/\{poss\}/g, 'her')).map((e) => e.textContent));
+  ok(tplBad.length === 0 && (await page.title()) === "Lilia's Wish List" && (await page.textContent('h1')).replace(/\s+/g, ' ').trim() === "Lilia's wish list", 'the page still says Lilia everywhere it did, now filled in from one place');
+
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
   console.log(`\n${passed} passed, ${failed} failed`);

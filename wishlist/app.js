@@ -20,17 +20,34 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.39',
+  number: '1.40',
   date: 'Nov 23',
-  whatsNew: 'The little icon in your browser tab.',
+  whatsNew: 'Behind the scenes: getting ready for lists for other people.',
 };
 
-const OWNERS = ['lilialatona@gmail.com', 'latona@gmail.com'];
-// The organizer: the one account that sees who is giving what (the Gift tracker, and the list to
-// email Lilia). Not Lilia herself, so the gifts stay a surprise.
-const ORGANIZER_EMAILS = ['latona@gmail.com'];
-// The list's owner never sees claims, so gifts stay a surprise.
-const SURPRISE_FOR = 'lilialatona@gmail.com';
+// Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
+// LIST. (Later steps load it from the database; for now it is Lilia's.)
+//   owners: may add and edit wishes.  organizers: see who is giving what (never the list's own person, so
+//   gifts stay a surprise).  surpriseFor: the list's own person, who never sees claims.
+const LIST = {
+  id: 'lilia', name: 'Lilia', obj: 'her', poss: 'her', organizerLabel: 'Dad',
+  owners: ['lilialatona@gmail.com', 'latona@gmail.com'],
+  organizers: ['latona@gmail.com'],
+  surpriseFor: 'lilialatona@gmail.com',
+  birthday: { month: 9, day: 18 },   // month is 0-based: 9 = October
+};
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const OWNERS = LIST.owners;
+const ORGANIZER_EMAILS = LIST.organizers;
+const SURPRISE_FOR = LIST.surpriseFor;
+// Fill in the words on the page that name the list's person (the page ships with Lilia's as the default).
+function applyListText() {
+  const fill = (t) => t.replace(/\{name\}/g, LIST.name).replace(/\{obj\}/g, LIST.obj).replace(/\{poss\}/g, LIST.poss);
+  document.title = `${LIST.name}'s Wish List`;
+  const h1 = document.querySelector('h1'); if (h1) h1.firstChild.textContent = `${LIST.name}'s `;
+  for (const e of document.querySelectorAll('[data-tpl]')) e.textContent = fill(e.dataset.tpl);
+}
+applyListText();
 const OCCASIONS = { christmas: 'Christmas', birthday: 'Birthday' };
 // <guesser>
 // Guess which category an item belongs in from its name, notes, link labels and store.
@@ -262,7 +279,7 @@ if (window.visualViewport) {
   const foot = document.getElementById('siteFoot');
   const how = document.createElement('a');
   how.href = 'how-it-works/'; how.target = '_blank'; how.rel = 'noopener'; how.textContent = 'How it works';
-  foot.append(`Lilia's wish list · v${VERSION.number} · updated ${VERSION.date} · `, how);
+  foot.append(`${LIST.name}'s wish list · v${VERSION.number} · updated ${VERSION.date} · `, how);
 }
 (function whatsNew() {
   let seen = null;
@@ -297,7 +314,7 @@ const COUNTDOWN_DAYS = { birthday: 366, christmas: 75 };
   };
   const plural = (n) => `${n} day${n === 1 ? '' : 's'}`;
   const events = [
-    { key: 'birthday', days: until(9, 18), text: (n) => (n === 0 ? '🎂 Happy birthday, Lilia!' : `🎂 ${plural(n)} until Lilia’s birthday`) },
+    { key: 'birthday', days: until(LIST.birthday.month, LIST.birthday.day), text: (n) => (n === 0 ? `🎂 Happy birthday, ${LIST.name}!` : `🎂 ${plural(n)} until ${LIST.name}’s birthday`) },
     { key: 'christmas', days: until(11, 25), text: (n) => (n === 0 ? '🎄 Merry Christmas!' : `🎄 ${plural(n)} until Christmas`) },
   ].filter((e) => e.days <= COUNTDOWN_DAYS[e.key]).sort((x, y) => x.days - y.days);   // soonest first
   $('countdowns').replaceChildren(...events.map((e) => el('span', { className: 'countdown' }, el('span', { textContent: e.text(e.days) }))));
@@ -425,7 +442,7 @@ function setupChrome() {
   $('hideTaken').checked = store('wishlist.hideTaken') === '1';
   $('subtitle').textContent = me.surprise
     ? `Hi ${me.name}! Add anything you're hoping for. You won't see who's getting what.`
-    : `Hi ${me.name}! Mark what you're getting so nobody doubles up. Lilia can't see what's taken.`;
+    : `Hi ${me.name}! Mark what you're getting so nobody doubles up. ${LIST.name} can't see what's taken.`;
 
   chipSig = '';
   refreshCats();
@@ -662,7 +679,7 @@ function render() {
   $('empty').replaceChildren(
     el('span', { className: 'big', textContent: total === 0 ? '🎁' : '🔍' }),
     total === 0
-      ? (me.owner ? 'Nothing here yet. Tap “Add a wish” to start the list.' : "Lilia hasn't added anything yet. Check back soon!")
+      ? (me.owner ? 'Nothing here yet. Tap “Add a wish” to start the list.' : `${LIST.name} hasn't added anything yet. Check back soon!`)
       : 'Nothing to show for this filter.');
 }
 
@@ -797,11 +814,11 @@ function renderFavList() {
 // The surprise ends when the organizer presses Reveal (profile/reveal). Then Lilia gets a "Your gifts"
 // popup: who gave what, and a thank-you checklist (profile/thanks/<giver's uid>). Owners already write
 // profile/ and everyone on the list can read it, so there are no database rule changes.
-const ORGANIZER_LABEL = 'Dad';   // what Lilia calls the organizer, for "Ask Dad to reveal..."
+const ORGANIZER_LABEL = LIST.organizerLabel;   // what the list's person calls the organizer, for "Ask Dad to reveal..."
 const REVEAL_WINDOW_DAYS = 10;   // how long after each date the reminders show (until the reveal)
 const REVEAL_NUDGES = [
   { month: 11, day: 26, gifts: 'Christmas', over: 'Christmas is over' },
-  { month: 9, day: 19, gifts: 'birthday', over: 'Her birthday is over' },
+  { month: LIST.birthday.month, day: LIST.birthday.day + 1, gifts: 'birthday', over: `${cap(LIST.poss)} birthday is over` },
 ];
 const revealed = () => !!(profile && profile.reveal && profile.reveal.on);
 const thanked = (uid) => !!(profile && profile.thanks && profile.thanks[uid]);
@@ -826,7 +843,7 @@ function renderRevealNudge() {
   row.dataset.key = key;
   $('revealNudgeText').textContent = who === 'lilia'
     ? `🎁 The ${n.gifts} gifts are in! Ask ${ORGANIZER_LABEL} to reveal who gave what.`
-    : `🎁 ${n.over}. Ready to show Lilia who gave what?`;
+    : `🎁 ${n.over}. Ready to show ${LIST.name} who gave what?`;
   $('revealNudgeGo').hidden = who !== 'organizer';
 }
 $('revealNudgeX').addEventListener('click', () => { store('wishlist.nudgeOff', $('revealNudge').dataset.key); $('revealNudge').hidden = true; });
@@ -905,16 +922,16 @@ $('giftsDlg').addEventListener('click', (e) => { if (e.target === $('giftsDlg'))
 function renderRevealBox() {
   const on = revealed();
   $('revealText').textContent = on
-    ? `Lilia can see who gave what, since ${new Date(profile.reveal.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.`
-    : "Lilia can't see who gave what yet. Reveal when you're ready, like Dec 26 or the day after her birthday.";
-  $('revealToggle').textContent = on ? 'Hide again' : 'Reveal to Lilia';
+    ? `${LIST.name} can see who gave what, since ${new Date(profile.reveal.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.`
+    : `${LIST.name} can't see who gave what yet. Reveal when you're ready, like Dec 26 or the day after ${LIST.poss} birthday.`;
+  $('revealToggle').textContent = on ? 'Hide again' : `Reveal to ${LIST.name}`;
   $('revealToggle').className = 'btn small' + (on ? '' : ' primary');
 }
 $('revealPreview').addEventListener('click', () => { if (canTrack()) openGifts(); });
 $('revealToggle').addEventListener('click', async () => {
   if (!canTrack()) return;
   const on = revealed();
-  if (!confirm(on ? 'Hide the gifts from Lilia again?' : 'Show Lilia who gave her what? You can hide it again later.')) return;
+  if (!confirm(on ? `Hide the gifts from ${LIST.name} again?` : `Show ${LIST.name} who gave ${LIST.obj} what? You can hide it again later.`)) return;
   try {
     await (on ? remove(ref(db, 'profile/reveal')) : set(ref(db, 'profile/reveal'), { on: true, at: Date.now(), by: me.uid }));
     toast(on ? 'Hidden again' : 'Revealed ✓');
@@ -1000,7 +1017,7 @@ function giftListText({ boughtOnly, byPerson }) {
   } else {
     body = rows.sort((x, y) => x.title.localeCompare(y.title) || x.who.localeCompare(y.who)).map((r) => `• ${what(r)} — from ${r.who}${plan(r)}`).join('\n');
   }
-  return `Gifts for Lilia\n\n${body}\n`;
+  return `Gifts for ${LIST.name}\n\n${body}\n`;
 }
 const shareDlg = $('shareDlg');
 function refreshShare() {
@@ -1130,7 +1147,7 @@ function claimFoot(it, mine, taken) {
   const claimRef = ref(db, `items/${it.id}/claim`);
   if (mine && it.removed) {
     foot.append(el('div', { className: 'notice warn' },
-      el('p', {}, el('b', { textContent: 'Lilia took this off her list.' }), "If you haven't bought it yet, you can skip it."),
+      el('p', {}, el('b', { textContent: `${LIST.name} took this off ${LIST.poss} list.` }), "If you haven't bought it yet, you can skip it."),
       btn('Got it', 'small', () => remove(claimRef))));
     return foot;
   }
@@ -1151,7 +1168,7 @@ function claimFoot(it, mine, taken) {
     const bought = it.claim.status === 'bought';
     foot.append(el('span', { className: 'status taken', textContent:
       !canSeeWho() ? 'Someone has this one covered.'
-      : it.removed ? `Lilia removed this. ${who} ${bought ? 'already bought it' : 'was getting it'}, and will see a heads-up.`
+      : it.removed ? `${LIST.name} removed this. ${who} ${bought ? 'already bought it' : 'was getting it'}, and will see a heads-up.`
       : `${who} ${bought ? 'bought this' : 'is getting this'}.` }));
     if (me.owner && !it.removed) foot.append(btn('Clear', 'small ghost', () => {
       if (confirm(`Clear ${who}'s claim on “${it.title}”? They won't be told.`)) return remove(claimRef);
@@ -1172,11 +1189,11 @@ function ideaFoot(it) {
   if (it.removed) {
     if (mineP) {
       foot.append(el('div', { className: 'notice warn' },
-        el('p', {}, el('b', { textContent: 'Lilia took this off her list.' }), "If you haven't bought it yet, you can skip it."),
+        el('p', {}, el('b', { textContent: `${LIST.name} took this off ${LIST.poss} list.` }), "If you haven't bought it yet, you can skip it."),
         btn('Got it', 'small', () => remove(pickRef))));
     } else {
       foot.append(el('span', { className: 'status taken', textContent:
-        `Lilia removed this. ${picks.length === 1 ? `${picks[0].name || 'Someone'} had picked it and` : `${picks.length} people had picked it and`} will see a heads-up.` }));
+        `${LIST.name} removed this. ${picks.length === 1 ? `${picks[0].name || 'Someone'} had picked it and` : `${picks.length} people had picked it and`} will see a heads-up.` }));
     }
     return foot;
   }
@@ -1655,7 +1672,7 @@ async function renderImport() {
   panel.hidden = !pendingBatch;
   $('importBtn').disabled = false;
   if (!pendingBatch) return;
-  $('importTitle').textContent = pendingBatch.title || "Lilia's birthday deck is ready";
+  $('importTitle').textContent = pendingBatch.title || `${LIST.name}'s birthday deck is ready`;
   $('importText').textContent = pendingBatch.blurb || (me.surprise
     ? 'Everything from your slides, with your photos, sorted into your sections. Your sizes and favorites go in the card at the top.'
     : 'Everything from her slides, with her photos, sorted into her sections, plus her sizes and favorites.');
