@@ -200,6 +200,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.screenshot({ path: path.join(S, '9b-phone-viewport.png') });
   await page.setViewportSize({ width: 320, height: 700 }); await page.waitForTimeout(200);
   ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'no horizontal scroll at 320px');
+  { const wide = await page.addStyleTag({ content: '* { letter-spacing: .08em !important; }' });   // phones' and CI's fonts run wider than ours
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'no horizontal scroll at 320px with wider text');
+    await wide.evaluate((n) => n.remove()); }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await cardBy('Stanley').getByText('Edit').click(); await page.waitForTimeout(400); await page.screenshot({ path: path.join(S, '8-dialog-dark.png') });
