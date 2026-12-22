@@ -18,7 +18,8 @@ function startServer() {
     const file = path.normalize(path.join(ROOT, p));
     if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end('no'); }
     fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404); return res.end('not found'); }
+      // like GitHub Pages: an address that doesn't exist gets 404.html (with a 404 status)
+      if (err) return fs.readFile(path.join(ROOT, '404.html'), (e2, d2) => { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(e2 ? 'not found' : d2); });
       res.writeHead(200, { 'Content-Type': types[path.extname(file).toLowerCase()] || 'application/octet-stream' }); res.end(data);
     });
   });
@@ -29,6 +30,7 @@ const U = {
   tim:    { uid: 'u-tim', email: 'latona@gmail.com', displayName: 'Tim Latona' },
   grandma:{ uid: 'u-gma', email: 'grandma.test@gmail.com', displayName: 'Grandma Test' },
   aunt:   { uid: 'u-aunt', email: 'aunt.test@gmail.com', displayName: 'Aunt Test' },
+  cynthia:{ uid: 'u-cyn', email: 'cynthiamarias@gmail.com', displayName: 'Cynthia Marias' },
 };
 let passed = 0, failed = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++; else { failed++; process.exitCode = 1; } };
@@ -198,6 +200,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.screenshot({ path: path.join(S, '9b-phone-viewport.png') });
   await page.setViewportSize({ width: 320, height: 700 }); await page.waitForTimeout(200);
   ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'no horizontal scroll at 320px');
+  { const wide = await page.addStyleTag({ content: '* { letter-spacing: .08em !important; }' });   // phones' and CI's fonts run wider than ours
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'no horizontal scroll at 320px with wider text');
+    await wide.evaluate((n) => n.remove()); }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await cardBy('Stanley').getByText('Edit').click(); await page.waitForTimeout(400); await page.screenshot({ path: path.join(S, '8-dialog-dark.png') });
@@ -480,7 +485,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await as(U.grandma);
   const how = page.locator('#siteFoot a');
   ok(await how.count() === 1 && (await how.textContent()) === 'How it works', 'footer has a How it works link');
-  ok((await how.getAttribute('href')) === 'how-it-works/' && (await how.getAttribute('target')) === '_blank' && (await how.getAttribute('rel')) === 'noopener', 'link goes to how-it-works/ in a new tab');
+  ok((await how.getAttribute('href')) === '/wishlist/how-it-works/' && (await how.getAttribute('target')) === '_blank' && (await how.getAttribute('rel')) === 'noopener', 'link goes to how-it-works/ in a new tab');
   ok(/v\d+\.\d+ · updated/.test(await page.textContent('#siteFoot')), 'footer still shows the version');
   await page.goto(ORIGIN + '/wishlist/how-it-works/'); await page.waitForSelector('h1', { timeout: 20000 });
   ok((await page.textContent('h1')).includes('wish list is live'), 'the link target page loads');
@@ -1096,6 +1101,106 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(300);
   const tplBad = await page.evaluate(() => [...document.querySelectorAll('[data-tpl]')].filter((e) => e.textContent !== e.dataset.tpl.replace(/\{name\}/g, 'Lilia').replace(/\{obj\}/g, 'her').replace(/\{poss\}/g, 'her')).map((e) => e.textContent));
   ok(tplBad.length === 0 && (await page.title()) === "Lilia's Wish List" && (await page.textContent('h1')).replace(/\s+/g, ' ').trim() === "Lilia's wish list", 'the page still says Lilia everywhere it did, now filled in from one place');
+
+
+  // --- a list for someone else: lilialatona.com/tim (v1.41) ---
+  await page.clock.setFixedTime(new Date('2026-07-01T12:00:00'));
+  await page.goto(ORIGIN + '/wishlist/'); await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('wishlist.')) localStorage.removeItem(k);
+    const d = JSON.parse(localStorage.getItem('mockdb')); d.lists = { tim: { meta: { name: 'Tim', obj: 'him', poss: 'his', organizerLabel: 'Cynthia', surpriseFor: 'latona@gmail.com',
+      owners: { 'latona@gmail,com': true, 'cynthiamarias@gmail,com': true }, organizers: { 'cynthiamarias@gmail,com': true }, birthday: { month: 2, day: 21 } } } };
+    localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.setItem('mockUser', 'null'); });
+  const rootItemsBefore = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mockdb')).items || {}).length);
+  await page.goto(ORIGIN + '/tim'); await page.waitForTimeout(500);
+  ok(new URL(page.url()).pathname === '/wishlist/', 'a shared link like lilialatona.com/tim lands on the normal /wishlist/ address');
+  ok((await page.textContent('#subtitle')).includes('Sign in to see this list'), 'signed out, it says nothing about anyone in particular');
+  await as(U.tim);
+  ok((await page.title()) === "Tim's Wish List" && (await page.textContent('h1')).replace(/\s+/g, ' ').trim() === "Tim's wish list", "Tim's list says Tim, not Lilia");
+  ok((await page.$$eval('#countdowns .countdown', (e) => e.map((x) => x.textContent))).some((t) => t.includes('until Tim’s birthday')), 'with his own birthday countdown');
+  ok(!(await page.textContent('body')).includes('Lilia') || (await page.textContent('#siteFoot')).includes("Tim's wish list"), 'and no Lilia in the footer');
+  ok(await page.isVisible('#addBtn') && await page.isVisible('#accessList'), 'he can add wishes and manage who sees the list');
+  ok(await page.isHidden('#trackerBtn'), "he is the surprise, so he has no Gift tracker");
+  await add({ title: 'Telescope for stargazing', price: '$120' });
+  const where = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); return { inList: Object.values((d.lists.tim || {}).items || {}).some((i) => i.title === 'Telescope for stargazing'), inRoot: Object.values(d.items || {}).some((i) => i.title === 'Telescope for stargazing') }; });
+  ok(where.inList && !where.inRoot, "his wish is saved under his list, never in Lilia's");
+  await as(U.grandma);
+  ok(await page.isVisible('#denied'), 'someone not on his list is turned away');
+  await as(U.tim);
+  await page.fill('#accessEmail', U.grandma.email); await page.click('#accessAdd [type=submit]'); await page.waitForTimeout(300);
+  ok((await page.textContent('#accessPeople')).includes(U.grandma.email), 'Tim adds Grandma to his list from the page');
+  await as(U.grandma);
+  ok(await page.isVisible('#list') && (await page.textContent('#items')).includes('Telescope'), 'now she sees his list');
+  await cardBy('Telescope').getByText("I'll get this").click(); await page.waitForTimeout(250);
+  ok((await cardBy('Telescope').textContent()).includes("You're getting this"), 'and can pick a gift');
+  await as(U.tim);
+  ok(!(await cardBy('Telescope').textContent()).match(/Grandma|getting|Taken|bought/i), 'Tim cannot see who is getting what (his own surprise)');
+  await as(U.cynthia);
+  ok(await page.isVisible('#trackerBtn') && (await page.textContent('#trackerPreview')).includes('planning'), 'Cynthia, the organizer, sees the Gift tracker');
+  await page.click('#trackerBtn'); await page.waitForTimeout(250);
+  ok((await page.textContent('#trackerList')).includes('Grandma Test') && (await page.textContent('#revealToggle')) === 'Reveal to Tim', 'it shows who picked what, and Reveal to Tim');
+  await page.click('#trackerClose');
+  await as(U.aunt);
+  ok(await page.isVisible('#denied'), 'someone only on another list is turned away from his');
+  await page.goto(ORIGIN + '/wishlist/'); await page.evaluate((u) => { localStorage.setItem('mockUser', JSON.stringify(u)); localStorage.removeItem('wishlist.list'); }, U.tim); await page.reload(); await page.waitForTimeout(400);
+  ok(await page.isVisible('#list') && (await page.textContent('h1')).includes("Lilia's") && !(await page.url()).includes('list='), "Lilia's own list still opens at /wishlist/ as before");
+  ok(!(await page.textContent('#items')).includes('Telescope'), "Tim's wishes never show up on Lilia's list");
+  const rootItemsAfter = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mockdb')).items || {}).length);
+  ok(rootItemsAfter === rootItemsBefore, "Lilia's own data was not touched");
+  await page.evaluate((u) => localStorage.setItem('mockUser', JSON.stringify(u)), U.tim); await page.goto(ORIGIN + '/nosuchlist'); await page.waitForTimeout(500);
+  ok(await page.isVisible('#denied'), 'a list that does not exist just says no');
+  await page.goto(ORIGIN + '/x'); await page.waitForTimeout(300);
+  ok((await page.textContent('body')).includes('Page not found'), 'and a made-up page says not found');
+  await page.goto(ORIGIN + '/wishlist/');
+
+
+  // --- the database rules file and its paste-ready copy agree (v1.41) ---
+  { const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase', 'database.rules.json'), 'utf8'));
+    const compact = fs.readFileSync(path.join(ROOT, 'firebase', 'database.rules.compact.json'), 'utf8').trim();
+    ok(JSON.stringify(rules).replace(/ /g, '') === compact, 'database.rules.compact.json (the no-spaces copy to paste on a phone) matches database.rules.json');
+    ok(!!rules.rules.lists && !!rules.rules.lists.$list.meta && /auth\.token\.email == 'latona@gmail\.com'/.test(rules.rules.lists.$list.meta['.write']) && !/meta\/owners/.test(rules.rules.lists.$list.meta['.write']), 'only Tim can create or change a list (its meta)'); }
+
+
+  // --- one front door: your lists, a switcher, and creating a list (v1.42) ---
+  await page.goto(ORIGIN + '/wishlist/');
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); delete d.memberships; delete d.lists; d.access = d.access || {}; d.access.people = d.access.people || {}; d.access.people['grandma,test@gmail,com'] = { wishlist: true };
+    localStorage.setItem('mockdb', JSON.stringify(d)); localStorage.removeItem('wishlist.list'); });
+  const sw = () => page.$$eval('#listSwitch option', (o) => o.map((x) => x.textContent));
+  const signInAt = async (u) => { await page.evaluate((u) => { localStorage.setItem('mockUser', JSON.stringify(u)); localStorage.removeItem('wishlist.list'); }, u); await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(500); };
+  await signInAt(U.tim);
+  ok(await page.isVisible('#adminPanel') && await page.isHidden('#listSwitchRow'), 'Tim has the New list panel; with one list there is no switcher');
+  await page.fill('[name=lname]', 'Tim'); await page.fill('[name=lid]', 'tim'); await page.selectOption('[name=lpronoun]', 'he'); await page.selectOption('[name=lmonth]', '2'); await page.fill('[name=lday]', '21');
+  await page.fill('[name=lsurprise]', U.tim.email); await page.fill('[name=lorganizers]', U.cynthia.email); await page.fill('[name=llabel]', 'Cynthia');
+  await page.click('#newList [type=submit]'); await page.waitForTimeout(500);
+  const made = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')));
+  ok(made.lists.tim.meta.surpriseFor === U.tim.email && made.lists.tim.meta.birthday.month === 2 && made.lists.tim.meta.organizers['cynthiamarias@gmail,com'], 'Create list saves the settings');
+  ok(made.memberships['latona@gmail,com'].tim.mine === true && made.memberships['cynthiamarias@gmail,com'].tim.mine === false, "and records it in each person's menu");
+  await page.click('#syncLilia'); await page.waitForTimeout(600);
+  const m2 = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).memberships);
+  ok(m2['grandma,test@gmail,com'].lilia && m2['lilialatona@gmail,com'].lilia.mine === true && m2['latona@gmail,com'].lilia.mine === false, "Show Lilia's list adds it to her family's menus");
+  await signInAt(U.tim);
+  ok((await page.textContent('h1')).includes("Tim's") && (await sw())[0] === 'My list (Tim)', 'Tim now lands on his own list first');
+  ok((await sw()).includes("Lilia's list"), "and can switch to Lilia's");
+  ok(await page.isHidden('#trackerBtn'), 'still no Gift tracker on his own list');
+  await page.selectOption('#listSwitch', 'lilia'); await page.waitForTimeout(800);
+  ok((await page.textContent('h1')).includes("Lilia's") && await page.isVisible('#trackerBtn') && new URL(page.url()).pathname === '/wishlist/', "switching shows Lilia's list, with the organizer tools, same address");
+  await page.reload(); await page.waitForTimeout(500);
+  ok((await page.textContent('h1')).includes("Lilia's"), 'the last list he chose is remembered');
+  await signInAt(U.lilia);
+  ok((await page.textContent('h1')).includes("Lilia's") && await page.isHidden('#listSwitchRow') && await page.isHidden('#adminPanel'), 'Lilia lands on her own list, with no switcher or New list panel');
+  await signInAt(U.cynthia);
+  ok((await page.textContent('h1')).includes("Tim's") && await page.isVisible('#trackerBtn') && await page.isHidden('#adminPanel'), 'Cynthia, on just his list, lands there with the organizer tools');
+  await signInAt(U.grandma);
+  ok((await page.textContent('h1')).includes("Lilia's") && await page.isHidden('#listSwitchRow'), "Grandma, only on Lilia's, sees it as before");
+  await signInAt(U.tim); await page.selectOption('#listSwitch', 'tim'); await page.waitForTimeout(800);
+  await page.fill('#accessEmail', U.grandma.email); await page.click('#accessAdd [type=submit]'); await page.waitForTimeout(400);
+  await signInAt(U.grandma);
+  ok((await sw()).includes("Tim's list") && (await sw()).includes("Lilia's list"), 'once Tim adds her, Grandma gets a menu with both');
+  ok(await page.isHidden('#accessPanel'), 'and she cannot see who else is on a list');
+  await page.setViewportSize({ width: 320, height: 700 });
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no sideways scroll with the switcher at 320px');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(1500);
+  await page.screenshot({ path: path.join(S, 'h1-switcher.png'), clip: { x: 0, y: 0, width: 390, height: 640 } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => localStorage.removeItem('wishlist.list'));
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();

@@ -13,24 +13,43 @@ function setAt(t, p, v) {
 }
 const me = () => window.__auth.user;
 const email = () => (me()?.email || '').toLowerCase();
-const isOwner = () => !!me() && OWNERS.includes(email());
-const listed = (t) => !!me() && (getAt(t, `access/emails/${email().replaceAll('.', ',')}`) === true || getAt(t, `access/people/${email().replaceAll('.', ',')}/wishlist`) === true);
+const SUPER = 'latona@gmail.com';   // Tim: can create any list
+const key = () => email().replaceAll('.', ',');
+// Lilia's list sits at the top of the database; every other list sits under lists/<id>/ with its own owners and people.
+const scope = (t, p) => {
+  const s = segs(p);
+  if (s[0] === 'lists' && s[1]) {
+    const base = `lists/${s[1]}/`;
+    return { s: s.slice(2), base,
+      owner: !!me() && (email() === SUPER || getAt(t, `${base}meta/owners/${key()}`) === true),
+      listed: !!me() && getAt(t, `${base}access/emails/${key()}`) === true, nested: true };
+  }
+  return { s, base: '', owner: !!me() && OWNERS.includes(email()),
+    listed: !!me() && (getAt(t, `access/emails/${key()}`) === true || getAt(t, `access/people/${key()}/wishlist`) === true), nested: false };
+};
 const oldRules = () => !!localStorage.getItem('mockOldRules');
 function canRead(t, p) {
-  const s = segs(p);
-  if (s[0] === 'profile') return !oldRules() && (isOwner() || listed(t));
-  if (s[0] === 'access') return isOwner();
-  if (s[0] === 'items') return isOwner() || listed(t);
+  const raw = segs(p);
+  if (raw[0] === 'memberships') return !!me() && raw[1] === key();   // only your own entry
+  const { s, owner, listed, nested } = scope(t, p);
+  if (nested && s.length === 0) return owner || listed;   // reading the whole list at once is not allowed
+  if (s[0] === 'meta') return owner || listed;
+  if (s[0] === 'profile') return !oldRules() && (owner || listed);
+  if (s[0] === 'access') return owner;
+  if (s[0] === 'items') return owner || listed;
   return false;
 }
 function canWrite(t, p) {
-  const s = segs(p);
-  if (s[0] === 'profile') return !oldRules() && isOwner();
-  if (s[0] === 'items' && s[2] === 'picks' && !isOwner()) return !oldRules() && listed(t) && s[3] === me().uid;
-  if (s[0] === 'access') return isOwner();
+  const raw = segs(p);
+  if (raw[0] === 'memberships') return !!me() && raw.length >= 3 && (email() === SUPER || getAt(t, `lists/${raw[2]}/meta/owners/${key()}`) === true || (raw[2] === 'lilia' && email() === 'lilialatona@gmail.com'));
+  const { s, owner, listed, nested } = scope(t, p);
+  if (s[0] === 'meta') return nested && !!me() && email() === SUPER;   // only Tim creates or changes a list
+  if (s[0] === 'profile') return !oldRules() && owner;
+  if (s[0] === 'items' && s[2] === 'picks' && !owner) return !oldRules() && listed && s[3] === me().uid;
+  if (s[0] === 'access') return owner;
   if (s[0] === 'items' && s.length >= 2) {
-    if (isOwner()) return true;
-    if (s[2] === 'claim') { const cur = getAt(t, `items/${s[1]}/claim`); return listed(t) && (!cur || cur.uid === me().uid); }
+    if (owner) return true;
+    if (s[2] === 'claim') { const cur = getAt(t, `${scope(t, p).base}items/${s[1]}/claim`); return listed && (!cur || cur.uid === me().uid); }
   }
   return false;
 }
