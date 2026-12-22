@@ -880,7 +880,7 @@
   <div class="sheet">
     <div>
       <h2 id="shareTitle" data-tpl="Gifts for {name}">Gifts for Lilia</h2>
-      <p class="muted">Edit it however you like, then email it or copy it. Heads up: this tells her who gave what.</p>
+      <p class="muted">Edit it however you like, then email it or copy it. Heads up: this tells the list’s person who gave what.</p>
     </div>
     <div class="shareopts">
       <label class="check"><input type="checkbox" id="shareBoughtOnly" checked> <span>Only gifts marked bought <span class="muted" id="shareCount"></span></span></label>
@@ -916,7 +916,7 @@
     <div class="revealbox" id="revealBox">
       <div><b data-tpl="Reveal to {name}">Reveal to Lilia</b><p class="muted" id="revealText"></p></div>
       <div class="revealbtns">
-        <button type="button" class="btn small" id="revealPreview">See what she'll see</button>
+        <button type="button" class="btn small" id="revealPreview" data-tpl="See what {name} will see">See what Lilia will see</button>
         <button type="button" class="btn small primary" id="revealToggle"></button>
       </div>
     </div>
@@ -960,6 +960,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=1.42"></script>
+<script type="module" src="app.js?v=1.43"></script>
 </body>
 </html>

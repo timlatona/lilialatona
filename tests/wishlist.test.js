@@ -1173,6 +1173,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   const made = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')));
   ok(made.lists.tim.meta.surpriseFor === U.tim.email && made.lists.tim.meta.birthday.month === 2 && made.lists.tim.meta.organizers['cynthiamarias@gmail,com'], 'Create list saves the settings');
   ok(made.memberships['latona@gmail,com'].tim.mine === true && made.memberships['cynthiamarias@gmail,com'].tim.mine === false, "and records it in each person's menu");
+  await page.goto(ORIGIN + '/wishlist/?list=tim'); await page.waitForTimeout(600);
+  ok((await sw()).includes("Lilia's list"), "Tim can switch back to Lilia's even before her family's menus are filled in");
   await page.click('#syncLilia'); await page.waitForTimeout(600);
   const m2 = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).memberships);
   ok(m2['grandma,test@gmail,com'].lilia && m2['lilialatona@gmail,com'].lilia.mine === true && m2['latona@gmail,com'].lilia.mine === false, "Show Lilia's list adds it to her family's menus");
@@ -1180,6 +1182,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok((await page.textContent('h1')).includes("Tim's") && (await sw())[0] === 'My list (Tim)', 'Tim now lands on his own list first');
   ok((await sw()).includes("Lilia's list"), "and can switch to Lilia's");
   ok(await page.isHidden('#trackerBtn'), 'still no Gift tracker on his own list');
+  ok(await page.isHidden('#importPanel'), "none of Lilia's one-time imports are offered on Tim's list");
+  ok((await page.$$eval('#chips .chip', (c) => c.map((x) => x.textContent))).join() === 'All,Misc', "a new list starts without Lilia's categories");
   await page.selectOption('#listSwitch', 'lilia'); await page.waitForTimeout(800);
   ok((await page.textContent('h1')).includes("Lilia's") && await page.isVisible('#trackerBtn') && new URL(page.url()).pathname === '/wishlist/', "switching shows Lilia's list, with the organizer tools, same address");
   await page.reload(); await page.waitForTimeout(500);
@@ -1195,6 +1199,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await signInAt(U.grandma);
   ok((await sw()).includes("Tim's list") && (await sw()).includes("Lilia's list"), 'once Tim adds her, Grandma gets a menu with both');
   ok(await page.isHidden('#accessPanel'), 'and she cannot see who else is on a list');
+  await page.evaluate((k) => { const d = JSON.parse(localStorage.getItem('mockdb')); delete d.memberships[k].lilia; localStorage.setItem('mockdb', JSON.stringify(d)); }, 'grandma,test@gmail,com');
+  await signInAt(U.grandma);
+  ok((await sw()).includes("Lilia's list"), "someone added to Lilia's list the old way still finds it in the menu");
   await page.setViewportSize({ width: 320, height: 700 });
   ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no sideways scroll with the switcher at 320px');
   await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(1500);
