@@ -60,6 +60,14 @@
           }
         }
       }
+    },
+    "memberships": {
+      "$key": {
+        ".read": "auth != null && auth.token.email_verified == true && $key == auth.token.email.replace('.', ',')",
+        "$list": {
+          ".write": "auth != null && auth.token.email_verified == true && (auth.token.email == 'latona@gmail.com' || root.child('lists').child($list).child('meta/owners').child(auth.token.email.replace('.', ',')).val() == true || ($list == 'lilia' && auth.token.email == 'lilialatona@gmail.com'))"
+        }
+      }
     }
   }
 }

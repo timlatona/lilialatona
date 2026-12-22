@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.41',
+  number: '1.42',
   date: 'Nov 23',
-  whatsNew: 'Behind the scenes: the site can now host a list for another person.',
+  whatsNew: 'One sign-in shows your lists; switch between them. Lists for other people can now be created.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -38,18 +38,23 @@ const LIST = {
 };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // Which list is this page showing? Lilia's lives at the top of the database (so nothing of hers moves);
-// every other list lives under lists/<id>/ and is reached at lilialatona.com/<id>.
-const listParam = (new URLSearchParams(location.search).get('list') || '').toLowerCase();
-const LIST_ID = /^[a-z0-9-]{2,30}$/.test(listParam) && listParam !== 'lilia' ? listParam : 'lilia';
-const DBP = LIST_ID === 'lilia' ? '' : `lists/${LIST_ID}/`;
-LIST.id = LIST_ID;
-if (DBP) {
-  history.replaceState(null, '', `/${LIST_ID}`);   // show the pretty address (404.html sent us here)
-  for (const m of document.querySelectorAll('link[rel=manifest]')) m.remove();   // the app icon is Lilia's
+// every other list lives under lists/<id>/. After sign-in the page picks the list: a link's ?list=, else the
+// last one chosen, else the person's own list, else the only one they are on. A switcher moves between lists.
+const LILIA = JSON.parse(JSON.stringify(LIST));
+const validListId = (v) => (/^[a-z0-9-]{2,30}$/.test(v || '') ? v : '');
+const listParam = validListId((new URLSearchParams(location.search).get('list') || '').toLowerCase());
+let LIST_ID = 'lilia', DBP = '';
+function setList(id) {
+  LIST_ID = id; DBP = id === 'lilia' ? '' : `lists/${id}/`;
+  if (id === 'lilia') Object.assign(LIST, JSON.parse(JSON.stringify(LILIA)));
+  LIST.id = id;
+  for (const m of document.querySelectorAll('link[rel=manifest]')) m.hidden = !!DBP;
+  if (!DBP) { OWNERS.splice(0, OWNERS.length, ...LIST.owners); ORGANIZER_EMAILS.splice(0, ORGANIZER_EMAILS.length, ...LIST.organizers); applyListText(); renderCountdowns(); renderFooter(); }
 }
+if (listParam) { store('wishlist.list', listParam); history.replaceState(null, '', '/wishlist/'); }   // a shared link: remember it, then tidy the address
 const dbRef = (path) => ref(db, DBP + path);
-const OWNERS = LIST.owners;
-const ORGANIZER_EMAILS = LIST.organizers;
+const OWNERS = [...LIST.owners];
+const ORGANIZER_EMAILS = [...LIST.organizers];
 
 // Fill in the words on the page that name the list's person (the page ships with Lilia's as the default).
 function applyListText() {
@@ -394,16 +399,41 @@ function applyAuth(user) {
   items = {};
   profile = null;
   if (!user) {
+    memberships = {};
     me = null;
     $('who').hidden = true;
     $('addBtn').hidden = true;
-    $('subtitle').textContent = DBP ? 'Sign in to see this list.' : "Things she's hoping for, all in one place.";
+    const pending = listParam || validListId(store('wishlist.list') || '');   // which list they're headed for
+    $('subtitle').textContent = pending && pending !== 'lilia' ? 'Sign in to see this list.' : "Things she's hoping for, all in one place.";
     return show('signedOut');
   }
   const email = (user.email || '').toLowerCase();
-  if (!DBP) return beginList(user, email);
-  // Someone else's list: its settings (name, owners, birthday...) come from the database first.
   show('loading');
+  // Which lists is this person on? Their own entry in memberships/ says so. People who aren't listed there
+  // yet (Lilia's family, before a sync) just land on Lilia's list, as always.
+  let chosen = false;
+  unsubs.push(onValue(ref(db, `memberships/${toKey(email)}`), (snap) => {
+    memberships = snap.val() || {};
+    if (chosen) return renderListSwitch();
+    chosen = true;
+    startList(user, email);
+  }, () => { memberships = {}; if (!chosen) { chosen = true; startList(user, email); } }));
+}
+
+let memberships = {};
+const toKey = (email) => email.replaceAll('.', ',');
+const mineOf = () => Object.keys(memberships).find((id) => memberships[id] && memberships[id].mine);
+function startList(user, email) {
+  const ids = Object.keys(memberships).sort();
+  const stored = validListId(store('wishlist.list') || '');
+  const id = (listParam && listParam)                                  // a shared link wins
+    || (stored && (memberships[stored] || !ids.length) ? stored : '')   // then the one they used last
+    || mineOf()                                                          // then their own list
+    || (ids.length === 1 ? ids[0] : '')                                  // then the only one they're on
+    || ids[0] || 'lilia';
+  setList(id);
+  if (!DBP) { beginList(user, email); renderListSwitch(); return; }
+  // Someone else's list: its settings (name, owners, birthday...) come from the database first.
   let started = false;
   unsubs.push(onValue(ref(db, `${DBP}meta`), (snap) => {
     const m = snap.val();
@@ -412,8 +442,65 @@ function applyAuth(user) {
     if (started) return;
     started = true;
     beginList(user, email);
+    renderListSwitch();
   }, () => { $('deniedEmail').textContent = email; show('denied'); }));
 }
+
+// ---------- creating lists (only Tim; the database rules enforce it) ----------
+const SUPER = 'latona@gmail.com';
+const RESERVED = ['lilia', 'wishlist', 'trivia', 'favicon', 'img', 'firebase', 'tests'];
+const PRONOUNS = { he: ['him', 'his'], she: ['her', 'her'], they: ['them', 'their'] };
+const readOnce = (path) => new Promise((res, rej) => {
+  let un = null;
+  un = onValue(ref(db, path), (snap) => { setTimeout(() => un && un(), 0); res(snap.val()); }, rej);
+});
+const emailList = (t) => [...new Set(t.toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+$('newList').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!me || me.email !== SUPER) return;
+  const f = e.target.elements;
+  const id = f.lid.value.trim().toLowerCase(), name = f.lname.value.trim(), surprise = f.lsurprise.value.trim().toLowerCase();
+  const organizers = emailList(f.lorganizers.value);
+  const bad = !validListId(id) || RESERVED.includes(id) ? 'The short name needs 2 to 30 letters, numbers or dashes, and can’t be “' + id + '”.'
+    : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(surprise) ? 'Add the Google email of the person the list is for.'
+    : organizers.includes(surprise) ? 'The organizer can’t be the person the list is for, or there’s no surprise.' : '';
+  if (bad) return alert(bad);
+  const owners = [...new Set([SUPER, surprise, ...organizers, ...emailList(f.lowners.value)])];
+  const [obj, poss] = PRONOUNS[f.lpronoun.value];
+  const keyed = (list) => Object.fromEntries(list.map((m) => [toKey(m), true]));
+  try {
+    if (await readOnce(`lists/${id}/meta`)) return alert(`There is already a list called “${id}”.`);
+    await set(ref(db, `lists/${id}/meta`), { name, obj, poss, organizerLabel: f.llabel.value.trim() || 'the organizer', surpriseFor: surprise,
+      owners: keyed(owners), organizers: keyed(organizers), birthday: { month: Number(f.lmonth.value), day: Number(f.lday.value) } });
+    for (const m of owners) await set(ref(db, `memberships/${toKey(m)}/${id}`), { name, role: 'owner', mine: m === surprise });
+    e.target.reset();
+    toast(`${name}’s list is ready`);
+  } catch (err) { alert(`That didn't save (${err.code || err.message}). Are the new database rules published?`); }
+});
+// Lilia's family were added on the home page, which doesn't write memberships/. This fills them in.
+$('syncLilia').addEventListener('click', async () => {
+  if (!me || me.email !== SUPER) return;
+  try {
+    const [people, legacy] = await Promise.all([readOnce('access/people'), readOnce('access/emails')]);
+    const keys = new Set([...LILIA.owners.map(toKey), ...Object.keys(people || {}).filter((k) => people[k] && people[k].wishlist),
+      ...Object.keys(legacy || {}).filter((k) => legacy[k])]);
+    for (const k of keys) await set(ref(db, `memberships/${k}/lilia`), { name: LILIA.name, role: LILIA.owners.includes(fromKey(k)) ? 'owner' : 'member', mine: fromKey(k) === LILIA.surpriseFor });
+    toast(`Lilia’s list is now in ${keys.size} people’s menus`);
+  } catch (err) { alert(`That didn't save (${err.code || err.message}). Are the new database rules published?`); }
+});
+
+// The switcher: one pill with the person's lists, own list first. Hidden when there is only one list.
+function renderListSwitch() {
+  const opts = new Map(Object.entries(memberships).map(([id, m]) => [id, m]));
+  if (!opts.has(LIST_ID)) opts.set(LIST_ID, { name: LIST.name, role: 'member' });
+  const label = (id, m) => (m.mine ? `My list (${m.name || id})` : `${m.name || id}'s list`);
+  const sorted = [...opts].sort(([, a], [, b]) => (!!b.mine - !!a.mine) || (a.name || '').localeCompare(b.name || ''));
+  const row = $('listSwitchRow'), sel = $('listSwitch');
+  row.hidden = sorted.length < 2;
+  sel.replaceChildren(...sorted.map(([id, m]) => new Option(label(id, m), id)));
+  sel.value = LIST_ID;
+}
+$('listSwitch').addEventListener('change', (e) => { store('wishlist.list', e.target.value); location.reload(); });
 
 // Settings saved in the database as lists/<id>/meta. Emails are stored with commas for dots (like access/).
 const fromKey = (k) => k.replace(/,/g, '.').toLowerCase();
@@ -486,7 +573,7 @@ function renderListAccess() {
   if (!own) return;
   $('accessPeople').replaceChildren(...Object.keys(listAccess).filter((k) => listAccess[k] === true).sort().map((k) => el('li', {},
     el('span', { textContent: fromKey(k) }),
-    btn('Remove', 'small ghost', () => confirm(`Remove ${fromKey(k)} from this list?`) && remove(dbRef(`access/emails/${k}`)).catch((e) => alert(`That didn't save (${e.code || e.message}).`))))));
+    btn('Remove', 'small ghost', () => confirm(`Remove ${fromKey(k)} from this list?`) && Promise.all([remove(dbRef(`access/emails/${k}`)), remove(ref(db, `memberships/${k}/${LIST_ID}`))]).catch((e) => alert(`That didn't save (${e.code || e.message}).`))))));
   if (!Object.values(listAccess).some(Boolean)) $('accessPeople').replaceChildren(el('li', { className: 'muted', textContent: 'Nobody yet. Owners always have access.' }));
 }
 $('accessAdd').addEventListener('submit', async (e) => {
@@ -494,7 +581,11 @@ $('accessAdd').addEventListener('submit', async (e) => {
   const email = $('accessEmail').value.trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return alert('That doesn’t look like an email address.');
   if (OWNERS.includes(email)) { $('accessEmail').value = ''; return alert(`${email} already has full access.`); }
-  try { await set(dbRef(`access/emails/${email.replaceAll('.', ',')}`), true); $('accessEmail').value = ''; }
+  try {
+    await set(dbRef(`access/emails/${toKey(email)}`), true);
+    await set(ref(db, `memberships/${toKey(email)}/${LIST_ID}`), { name: LIST.name, role: 'member', mine: email === LIST.surpriseFor });
+    $('accessEmail').value = '';
+  }
   catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
 });
 
@@ -502,6 +593,7 @@ function setupChrome() {
   $('addBtn').hidden = !me.owner;
   $('accessPanel').hidden = !me.owner;
   renderListAccess();
+  $('adminPanel').hidden = me.email !== SUPER;
   $('hideTakenWrap').hidden = me.surprise; $('onlyMineWrap').hidden = me.surprise;
   $('onlyMine').checked = false;
   $('hideTaken').checked = store('wishlist.hideTaken') === '1';

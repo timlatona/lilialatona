@@ -1,48 +1,18 @@
-# Creating a wish list for someone
+# Lists for other people
 
-Each list has its own address, `lilialatona.com/<name>` (letters, numbers and dashes, 2 to 30 characters), and its own owners, family and items. Only Tim (latona@gmail.com) can create a list. Lilia's list is the original and stays at `lilialatona.com/wishlist`.
+Everyone signs in at `lilialatona.com/wishlist`. The page shows their own list first, and a menu under the heading switches to any other list they're on. (`lilialatona.com/<short name>` also works as a shareable link.)
 
-## One-time setup (done once, not per list)
-1. Open the Firebase console for the **buzr-71cd8** project, Realtime Database, **Rules**.
-2. Paste the contents of `firebase/database.rules.compact.json` (the no-spaces copy, easiest on a phone) over the existing rules and **Publish**. It keeps all of Lilia's rules and adds a `lists` section.
+## One-time setup
+1. Firebase console, **buzr-71cd8** project, Realtime Database, **Rules**.
+2. Paste the contents of `firebase/database.rules.compact.json` (no spaces, easiest on a phone) and **Publish**. It keeps all of Lilia's rules and adds `lists` and `memberships`.
+3. Sign in to the wish list as latona@gmail.com, scroll to **New list**, and press **Show Lilia's list in her family's menus** (do this again if you add family for Lilia later).
 
-## For each new list
-1. In the Firebase console, Realtime Database, **Data**: add a child named `lists`, and inside it a child named after the list (for example `tim`).
-2. On that list's node, use the three-dot menu, **Import JSON**, and choose a file like the one below, saved as `meta.json`. Make sure it lands at `lists/<name>/meta`. (Or add the fields by hand.)
-3. Open `lilialatona.com/<name>`, sign in, and use "Who can see the list" at the bottom to add family.
+## Creating a list
+At the bottom of the page, under **New list** (only you see it): their name, a short name, pronoun, birthday, their Google email, who the organizers are, and what they call them. Press **Create list**.
 
-## What goes in `meta`
-Emails are written with a comma instead of each dot (`name@gmail,com`), exactly as typed in the person's Google account.
-- `name`, `obj`, `poss`: the person's name and how to refer to them in sentences ("Show him...", "his birthday"). Use `them` and `their` if you prefer.
-- `owners`: can add and edit wishes and manage who sees the list.
-- `organizers`: see who is picking what and press Reveal. Never the list's own person.
-- `surpriseFor`: the list's own person, who never sees who is picking what.
-- `organizerLabel`: what the list's person calls the organizer ("Ask Cynthia to reveal...").
-- `birthday`: month is 0 to 11 (January is 0), so March 21 is `{ "month": 2, "day": 21 }`.
-
-## Example: Tim's list (`lilialatona.com/tim`)
-```json
-{
-  "name": "Tim",
-  "obj": "him",
-  "poss": "his",
-  "organizerLabel": "Cynthia",
-  "surpriseFor": "latona@gmail.com",
-  "owners": {
-    "latona@gmail,com": true,
-    "cynthiamarias@gmail,com": true,
-    "cynthia,marias@gmail,com": true
-  },
-  "organizers": {
-    "cynthiamarias@gmail,com": true,
-    "cynthia,marias@gmail,com": true
-  },
-  "birthday": { "month": 2, "day": 21 }
-}
-```
-Use whichever Gmail spelling each person really signs in with; list both if unsure.
+Then switch to the new list in the menu and add people under **Who can see the list**. Being on one list gives no access to another, and only owners see who is on a list.
 
 ## Good to know
-- The page hides who is picking what from the list's own person, but the database does not (as with Lilia's list), so don't hand the console to them.
-- A list's wishes, people and settings are separate from every other list's; being on one list gives no access to another.
-- Lilia's one-time photo and deck imports only exist on her list.
+- The person a list is for never sees who is picking what on it. The database itself doesn't hide it (same as Lilia's list), so don't give them the Firebase console.
+- Organizers see the picks and can Reveal. The person the list is for can't be their own organizer.
+- Lilia's one-time photo and deck imports exist only on her list.

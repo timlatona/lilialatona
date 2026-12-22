@@ -29,6 +29,8 @@ const scope = (t, p) => {
 };
 const oldRules = () => !!localStorage.getItem('mockOldRules');
 function canRead(t, p) {
+  const raw = segs(p);
+  if (raw[0] === 'memberships') return !!me() && raw[1] === key();   // only your own entry
   const { s, owner, listed, nested } = scope(t, p);
   if (nested && s.length === 0) return owner || listed;   // reading the whole list at once is not allowed
   if (s[0] === 'meta') return owner || listed;
@@ -38,6 +40,8 @@ function canRead(t, p) {
   return false;
 }
 function canWrite(t, p) {
+  const raw = segs(p);
+  if (raw[0] === 'memberships') return !!me() && raw.length >= 3 && (email() === SUPER || getAt(t, `lists/${raw[2]}/meta/owners/${key()}`) === true || (raw[2] === 'lilia' && email() === 'lilialatona@gmail.com'));
   const { s, owner, listed, nested } = scope(t, p);
   if (s[0] === 'meta') return nested && !!me() && email() === SUPER;   // only Tim creates or changes a list
   if (s[0] === 'profile') return !oldRules() && owner;

@@ -328,6 +328,17 @@
   .nudge > span:first-child { flex: 1; min-width: 0; }
   .nudge[hidden], .nudge [hidden] { display: none; }
   .nudgebtns { display: flex; gap: 6px; flex: none; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .listswitch { margin-top: 12px; position: relative; display: inline-flex; max-width: 100%; }
+  .listswitch[hidden] { display: none !important; }
+  .listswitch::after { content: "▾"; position: absolute; right: 14px; top: 50%; transform: translateY(-52%); pointer-events: none; font-size: .8rem; opacity: .85; }
+  .listswitch select { appearance: none; -webkit-appearance: none; width: auto; max-width: 100%; font: inherit; font-size: .9rem; font-weight: 600; color: inherit; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 7px 34px 7px 16px; cursor: pointer; }
+  .listswitch select option { color: #2a1f1d; }
+  .listswitch::after { content: " ▾"; opacity: .8; }
+  .newlist { display: flex; flex-direction: column; gap: 10px; }
+  .newlist label { font-weight: 600; font-size: .9rem; }
+  .newlist input, .newlist select { display: block; width: 100%; margin-top: 4px; }
+  .newlist .row { margin: 0; }
+  .newlist .row label { flex: 1; min-width: 0; }
   .revealbox { border-top: 1px dashed var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .revealbox p { margin: 2px 0 0; }
   .revealbtns { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -447,7 +458,7 @@
   #accessPanel h2 { margin: 0 0 4px; font-family: var(--display); font-size: 1.3rem; }
   .row { display: flex; gap: 8px; margin: 14px 0; }
   .row input { flex: 1; min-width: 0; }
-  input[type=email], input[type=url], input:not([type]), select, textarea {
+  input[type=email], input[type=url], input[type=number], input:not([type]), select, textarea {
     border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px 12px; width: 100%;
     transition: border-color .2s, box-shadow .2s;
   }
@@ -562,6 +573,7 @@
     </div>
     <h1>Lilia's <em>wish list</em></h1>
     <p class="subtitle" id="subtitle">Things she's hoping for, all in one place.</p>
+    <div id="listSwitchRow" class="listswitch" hidden><select id="listSwitch" aria-label="Choose a list"></select></div>
   </div>
 </header>
 
@@ -692,6 +704,24 @@
         <form id="accessAdd" class="row"><input id="accessEmail" type="email" placeholder="name@gmail.com" autocomplete="off" required><button class="btn primary" type="submit">Add</button></form>
         <ul id="accessPeople" class="access"></ul>
       </div>
+    </section>
+
+    <section id="adminPanel" class="panel" hidden>
+      <h2>New list</h2>
+      <p class="muted">Only you can see this. Each list has its own people and surprise.</p>
+      <form id="newList" class="newlist">
+        <label>Their name <input name="lname" maxlength="30" required></label>
+        <label>Short name <span class="muted">(letters and numbers, like tim)</span><input name="lid" maxlength="30" autocapitalize="off" autocomplete="off" required></label>
+        <label>Call them <select name="lpronoun"><option value="they">they</option><option value="he">he</option><option value="she">she</option></select></label>
+        <div class="row"><label>Birthday month <select name="lmonth"><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4">May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8">September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select></label>
+          <label>Day <input name="lday" type="number" min="1" max="31" required></label></div>
+        <label>Their Google email <span class="muted">(they never see who's buying)</span><input name="lsurprise" type="email" autocapitalize="off" required></label>
+        <label>Organizer emails <span class="muted">(see picks, can reveal)</span><input name="lorganizers" autocapitalize="off"></label>
+        <label>What they call the organizer <input name="llabel" placeholder="Mom" maxlength="30"></label>
+        <label>Other owners <span class="muted">(optional; can add wishes and people)</span><input name="lowners" autocapitalize="off"></label>
+        <button class="btn primary" type="submit">Create list</button>
+      </form>
+      <p><button class="btn small" type="button" id="syncLilia">Show Lilia's list in her family's menus</button></p>
     </section>
   </section>
   <footer class="site-foot" id="siteFoot"></footer>
@@ -929,6 +959,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=1.41"></script>
+<script type="module" src="app.js?v=1.42"></script>
 </body>
 </html>
