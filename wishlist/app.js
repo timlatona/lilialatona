@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.43',
+  number: '1.44',
   date: 'Dec 22',
-  whatsNew: 'Fixes for lists other than Lilia’s: no Lilia imports, and categories start blank.',
+  whatsNew: 'Switching to Lilia’s list from the menu works.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -428,7 +428,7 @@ function startList(user, email) {
   const ids = Object.keys(memberships).sort();
   const stored = validListId(store('wishlist.list') || '');
   const id = (listParam && listParam)                                  // a shared link wins
-    || (stored && (memberships[stored] || !ids.length) ? stored : '')   // then the one they used last
+    || (stored && (stored === 'lilia' || memberships[stored] || !ids.length) ? stored : '')   // then the one they used last (Lilia's needs no membership record)
     || mineOf()                                                          // then their own list
     || (ids.length === 1 ? ids[0] : '')                                  // then the only one they're on
     || ids[0] || 'lilia';

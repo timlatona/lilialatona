@@ -1175,6 +1175,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(made.memberships['latona@gmail,com'].tim.mine === true && made.memberships['cynthiamarias@gmail,com'].tim.mine === false, "and records it in each person's menu");
   await page.goto(ORIGIN + '/wishlist/?list=tim'); await page.waitForTimeout(600);
   ok((await sw()).includes("Lilia's list"), "Tim can switch back to Lilia's even before her family's menus are filled in");
+  await page.selectOption('#listSwitch', 'lilia'); await page.waitForTimeout(900);
+  ok((await page.textContent('h1')).includes("Lilia's"), "and picking it really shows Lilia's list, before any menu sync");
+  await page.selectOption('#listSwitch', 'tim'); await page.waitForTimeout(900);
   await page.click('#syncLilia'); await page.waitForTimeout(600);
   const m2 = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).memberships);
   ok(m2['grandma,test@gmail,com'].lilia && m2['lilialatona@gmail,com'].lilia.mine === true && m2['latona@gmail,com'].lilia.mine === false, "Show Lilia's list adds it to her family's menus");
