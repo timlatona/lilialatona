@@ -1303,6 +1303,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.click('#receivedUndo'); await page.waitForTimeout(600);
   ok((await page.textContent('#items')).includes('ZZ bought gift'), 'Put back returns it');
 
+  // --- each list's own icon (v1.48) ---
+  const icons = () => page.$$eval('link[rel=icon], link[rel=apple-touch-icon]', (l) => l.map((x) => x.getAttribute('href')));
+  await signInAt(U.tim); await page.selectOption('#listSwitch', 'tim'); await page.waitForTimeout(900);
+  ok((await icons()).every((h) => h.startsWith('data:image/png')), "Tim's list gets its own tab and Home Screen icon");
+  await page.selectOption('#listSwitch', 'lilia'); await page.waitForTimeout(900);
+  ok((await icons()).every((h) => !h.startsWith('data:')), "Lilia's list keeps its icons");
+
   { const src = fs.readFileSync(path.join(__dirname, '..', 'wishlist', 'app.js'), 'utf8');
     const pick = new Function(src.slice(src.indexOf('const word = (list)'), src.indexOf('// ---------- filters')) + 'return emojiFor;')();
     ok(pick('Slicing Knife https://shop.kingarthurbaking.com/items/bread-knife') === '🎁', 'a knife from kingarthurbaking.com is not art supplies');
