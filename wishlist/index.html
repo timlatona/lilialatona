@@ -336,6 +336,8 @@
   .listswitch select { appearance: none; -webkit-appearance: none; width: auto; max-width: 100%; font: inherit; font-size: .9rem; font-weight: 600; color: inherit; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 7px 34px 7px 16px; cursor: pointer; }
   .listswitch select option { color: #2a1f1d; }
   .listswitch::after { content: " ▾"; opacity: .8; }
+  #adminPanel { margin-top: 12px; text-align: center; }
+  #newListDlg form.newlist { padding: 0; }
   .newlist { display: flex; flex-direction: column; gap: 10px; }
   .newlist label { font-weight: 600; font-size: .9rem; }
   .newlist input, .newlist select { display: block; width: 100%; margin-top: 4px; }
@@ -564,7 +566,7 @@
     .who .email { display: none; }
   }
 </style>
-<link rel="stylesheet" href="themes.css?v=1.48">
+<link rel="stylesheet" href="themes.css?v=1.49">
 <script>
   // Wear the list's saved look from the first paint.
   try { var l = new URLSearchParams(location.search).get('list') || localStorage.getItem('wishlist.list') || 'lilia'; var th = localStorage.getItem('wishlist.theme.' + l); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
@@ -724,23 +726,7 @@
       </div>
     </section>
 
-    <section id="adminPanel" class="panel" hidden>
-      <h2>New list</h2>
-      <p class="muted">Only you can see this. Each list has its own people and surprise.</p>
-      <form id="newList" class="newlist">
-        <label>Their name <input name="lname" maxlength="30" required></label>
-        <label>Short name <span class="muted">(letters and numbers, like tim)</span><input name="lid" maxlength="30" autocapitalize="off" autocomplete="off" required></label>
-        <label>Call them <select name="lpronoun"><option value="they">they</option><option value="he">he</option><option value="she">she</option></select></label>
-        <div class="row"><label>Birthday month <select name="lmonth"><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4">May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8">September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select></label>
-          <label>Day <input name="lday" type="number" min="1" max="31" required></label></div>
-        <label>Their Google email <span class="muted">(they never see who's buying)</span><input name="lsurprise" type="email" autocapitalize="off" required></label>
-        <label>Organizer emails <span class="muted">(see picks, can reveal)</span><input name="lorganizers" autocapitalize="off"></label>
-        <label>What they call the organizer <input name="llabel" placeholder="Mom" maxlength="30"></label>
-        <label>Other owners <span class="muted">(optional; can add wishes and people)</span><input name="lowners" autocapitalize="off"></label>
-        <button class="btn primary" type="submit">Next: pick a look</button>
-      </form>
-      <p><button class="btn small" type="button" id="syncLilia">Show Lilia's list in her family's menus</button></p>
-    </section>
+    <section id="adminPanel" hidden><button id="newListBtn" class="btn small" type="button">＋ New list</button></section>
   </section>
   <footer class="site-foot" id="siteFoot"></footer>
 </main>
@@ -857,6 +843,29 @@
       <span class="spacer"></span>
       <button type="button" class="btn primary" id="tidyApply">Move items</button>
     </div>
+  </div>
+</dialog>
+
+<dialog id="newListDlg" aria-labelledby="newListTitle">
+  <div class="sheet">
+    <div>
+      <h2 id="newListTitle" tabindex="-1" autofocus>New list</h2>
+      <p class="muted">Only you can see this. Each list has its own people and surprise.</p>
+    </div>
+      <form id="newList" class="newlist">
+        <label>Their name <input name="lname" maxlength="30" required></label>
+        <label>Short name <span class="muted">(letters and numbers, like tim)</span><input name="lid" maxlength="30" autocapitalize="off" autocomplete="off" required></label>
+        <label>Call them <select name="lpronoun"><option value="they">they</option><option value="he">he</option><option value="she">she</option></select></label>
+        <div class="row"><label>Birthday month <select name="lmonth"><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4">May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8">September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select></label>
+          <label>Day <input name="lday" type="number" min="1" max="31" required></label></div>
+        <label>Their Google email <span class="muted">(they never see who's buying)</span><input name="lsurprise" type="email" autocapitalize="off" required></label>
+        <label>Organizer emails <span class="muted">(see picks, can reveal)</span><input name="lorganizers" autocapitalize="off"></label>
+        <label>What they call the organizer <input name="llabel" placeholder="Mom" maxlength="30"></label>
+        <label>Other owners <span class="muted">(optional; can add wishes and people)</span><input name="lowners" autocapitalize="off"></label>
+        <button class="btn primary" type="submit">Next: pick a look</button>
+      </form>
+      <p><button class="btn small" type="button" id="syncLilia">Show Lilia's list in her family's menus</button></p>
+      <div class="actions"><button type="button" class="btn ghost" id="newListClose">Close</button></div>
   </div>
 </dialog>
 
@@ -986,6 +995,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=1.48"></script>
+<script type="module" src="app.js?v=1.49"></script>
 </body>
 </html>

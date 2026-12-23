@@ -1167,6 +1167,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   const signInAt = async (u) => { await page.evaluate((u) => { localStorage.setItem('mockUser', JSON.stringify(u)); localStorage.removeItem('wishlist.list'); }, u); await page.goto(ORIGIN + '/wishlist/'); await page.waitForTimeout(500); };
   await signInAt(U.tim);
   ok(await page.isVisible('#adminPanel') && await page.isHidden('#listSwitchRow'), 'Tim has the New list panel; with one list there is no switcher');
+  ok(await page.isHidden('[name=lname]'), 'the New list form stays out of the way until asked for');
+  await page.click('#newListBtn');
   await page.fill('[name=lname]', 'Tim'); await page.fill('[name=lid]', 'tim'); await page.selectOption('[name=lpronoun]', 'he'); await page.selectOption('[name=lmonth]', '2'); await page.fill('[name=lday]', '21');
   await page.fill('[name=lsurprise]', U.tim.email); await page.fill('[name=lorganizers]', U.cynthia.email); await page.fill('[name=llabel]', 'Cynthia');
   await page.click('#newList [type=submit]'); await page.waitForTimeout(300);
@@ -1183,7 +1185,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.selectOption('#listSwitch', 'lilia'); await page.waitForTimeout(900);
   ok((await page.textContent('h1')).includes("Lilia's"), "and picking it really shows Lilia's list, before any menu sync");
   await page.selectOption('#listSwitch', 'tim'); await page.waitForTimeout(900);
-  await page.click('#syncLilia'); await page.waitForTimeout(600);
+  await page.click('#newListBtn'); await page.click('#syncLilia'); await page.waitForTimeout(600);
   const m2 = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).memberships);
   ok(m2['grandma,test@gmail,com'].lilia && m2['lilialatona@gmail,com'].lilia.mine === true && m2['latona@gmail,com'].lilia.mine === false, "Show Lilia's list adds it to her family's menus");
   await signInAt(U.tim);

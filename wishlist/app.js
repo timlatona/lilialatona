@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.48',
+  number: '1.49',
   date: 'Dec 23',
-  whatsNew: 'Each list now has its own tab icon.',
+  whatsNew: 'Tidier bottom of the page.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -574,11 +574,14 @@ $('newList').addEventListener('submit', async (e) => {
     for (const m of owners) await set(ref(db, `memberships/${toKey(m)}/${id}`), { name, role: 'owner', mine: m === surprise });
     await set(ref(db, `lists/${id}/profile/theme`), theme);
     form.reset();
+    $('newListDlg').close();
     toast(`${name}’s list is ready`);
   } catch (err) { alert(`That didn't save (${err.code || err.message}). Are the new database rules published?`); }
   };
   openLook({ title: 'Pick a look', sub: 'Choose how the new list will look.', ok: 'Create list', cancel: 'Back', current: 'harbor', done: create });
 });
+$('newListBtn').addEventListener('click', () => $('newListDlg').showModal());
+$('newListClose').addEventListener('click', () => $('newListDlg').close());
 // Lilia's family were added on the home page, which doesn't write memberships/. This fills them in.
 $('syncLilia').addEventListener('click', async () => {
   if (!me || me.email !== SUPER) return;
@@ -587,6 +590,7 @@ $('syncLilia').addEventListener('click', async () => {
     const keys = new Set([...LILIA.owners.map(toKey), ...Object.keys(people || {}).filter((k) => people[k] && people[k].wishlist),
       ...Object.keys(legacy || {}).filter((k) => legacy[k])]);
     for (const k of keys) await set(ref(db, `memberships/${k}/lilia`), { name: LILIA.name, role: LILIA.owners.includes(fromKey(k)) ? 'owner' : 'member', mine: fromKey(k) === LILIA.surpriseFor });
+    $('newListDlg').close();
     toast(`Lilia’s list is now in ${keys.size} people’s menus`);
   } catch (err) { alert(`That didn't save (${err.code || err.message}). Are the new database rules published?`); }
 });
