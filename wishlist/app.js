@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.47',
+  number: '1.48',
   date: 'Dec 23',
-  whatsNew: 'After the reveal, owners can clear received gifts off the list.',
+  whatsNew: 'Each list now has its own tab icon.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -349,6 +349,21 @@ function paintTheme(name) {
 
 paintTheme(document.documentElement.dataset.theme || '');
 
+// The tab and Home Screen icons ship as Lilia's "L". Other lists draw their own initial, in their look's colour.
+function paintIcon() {
+  if (!DBP) return;   // switching lists reloads the page, so Lilia's icons never need restoring
+  const css = getComputedStyle(document.documentElement);
+  const c = Object.assign(document.createElement('canvas'), { width: 180, height: 180 }), g = c.getContext('2d');
+  g.fillStyle = (themed() && css.getPropertyValue('--accent').trim()) || '#1a3570';
+  g.fillRect(0, 0, 180, 180);
+  g.fillStyle = (themed() && css.getPropertyValue('--on-accent').trim()) || '#ffffff';
+  g.font = '700 112px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText((LIST.name || '?').trim().charAt(0).toUpperCase(), 90, 98);
+  const href = c.toDataURL('image/png');
+  for (const l of document.querySelectorAll('link[rel=icon], link[rel=apple-touch-icon]')) { l.removeAttribute('sizes'); l.href = href; }
+}
+
 // ---------- countdowns ----------
 // Both pills show together, the one coming up soonest first: Lilia's birthday (Oct 18) all year
 // round, and Christmas once it's within 75 days. Change the numbers to show either earlier or later.
@@ -602,6 +617,7 @@ function applyTheme(name) {
   store('wishlist.theme.' + LIST_ID, validTheme(name));
   if (!changed) return;
   renderCountdowns();
+  paintIcon();
   if (me) { renderListSwitch(); render(); }
 }
 $('listSwitch').addEventListener('change', (e) => { store('wishlist.list', e.target.value); location.reload(); });
@@ -616,7 +632,7 @@ function applyMeta(m) {
   LIST.surpriseFor = (m.surpriseFor || '').toLowerCase();
   OWNERS.splice(0, OWNERS.length, ...emails(m.owners));
   ORGANIZER_EMAILS.splice(0, ORGANIZER_EMAILS.length, ...emails(m.organizers));
-  applyListText(); renderCountdowns(); renderFooter();
+  applyListText(); renderCountdowns(); renderFooter(); paintIcon();
   if (me) { me.owner = OWNERS.includes(me.email); me.surprise = me.email === LIST.surpriseFor; }
 }
 
