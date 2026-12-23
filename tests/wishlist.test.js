@@ -1169,7 +1169,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   ok(await page.isVisible('#adminPanel') && await page.isHidden('#listSwitchRow'), 'Tim has the New list panel; with one list there is no switcher');
   await page.fill('[name=lname]', 'Tim'); await page.fill('[name=lid]', 'tim'); await page.selectOption('[name=lpronoun]', 'he'); await page.selectOption('[name=lmonth]', '2'); await page.fill('[name=lday]', '21');
   await page.fill('[name=lsurprise]', U.tim.email); await page.fill('[name=lorganizers]', U.cynthia.email); await page.fill('[name=llabel]', 'Cynthia');
-  await page.click('#newList [type=submit]'); await page.waitForTimeout(500);
+  await page.click('#newList [type=submit]'); await page.waitForTimeout(300);
+  ok(await page.isVisible('#lookDlg') && (await page.getAttribute('#lookGrid [aria-pressed=true]', 'data-key')) === 'harbor', 'creating a list shows Pick a look, with Harbor chosen');
+  await page.click('#lookCancel');
+  ok(!(await page.evaluate(() => (JSON.parse(localStorage.getItem('mockdb')).lists || {}).tim)) && (await page.inputValue('[name=lname]')) === 'Tim', 'Back creates nothing and keeps the form');
+  await page.click('#newList [type=submit]'); await page.click('#lookOk'); await page.waitForTimeout(500);
+  ok((await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).lists.tim.profile.theme)) === 'harbor', 'the new list is saved on Harbor');
   const made = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')));
   ok(made.lists.tim.meta.surpriseFor === U.tim.email && made.lists.tim.meta.birthday.month === 2 && made.lists.tim.meta.organizers['cynthiamarias@gmail,com'], 'Create list saves the settings');
   ok(made.memberships['latona@gmail,com'].tim.mine === true && made.memberships['cynthiamarias@gmail,com'].tim.mine === false, "and records it in each person's menu");
@@ -1211,6 +1216,70 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.screenshot({ path: path.join(S, 'h1-switcher.png'), clip: { x: 0, y: 0, width: 390, height: 640 } });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => localStorage.removeItem('wishlist.list'));
+
+
+  // --- themes (v1.46) ---
+  await signInAt(U.tim); await page.selectOption('#listSwitch', 'tim'); await page.waitForTimeout(800);
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme || '');
+  const onLilia = async () => { await page.evaluate(() => localStorage.setItem('wishlist.list', 'lilia')); await page.reload(); await page.waitForTimeout(700); };
+  ok((await theme()) === 'harbor' && await page.isVisible('.heroart'), "Tim's new list wears Harbor");
+  await page.selectOption('#listSwitch', 'lilia'); await page.waitForTimeout(800);
+  ok((await theme()) === '' && (await page.$$('.heroart, .badge-rank, p.price')).length === 0 && await page.isVisible('.hero .listswitch'), "Lilia's list, with no theme, keeps the original look");
+  await signInAt(U.grandma);
+  ok(await page.isHidden('#lookPanel'), 'family get no Change look button');
+  await signInAt(U.lilia);
+  ok(await page.isVisible('#lookBtn'), 'Lilia can change the look of her list');
+  await page.click('#lookBtn');
+  ok((await page.$$('#lookGrid .lookopt')).length === 5 && (await page.getAttribute('#lookGrid [aria-pressed=true]', 'data-key')) === 'original', 'the picker offers four looks plus the original');
+  await page.click('#lookGrid [data-key=arcade]'); await page.click('#lookOk'); await page.waitForTimeout(500);
+  ok((await theme()) === 'arcade', 'saving applies the look straight away');
+  await signInAt(U.grandma);
+  await onLilia();
+  ok((await theme()) === 'arcade' && (await page.textContent('#items')).includes('I’m buying this'), 'family see the chosen look');
+
+  const luminance = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const small = () => page.evaluate(() => {
+    const shown = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 1 && r.height > 1 && c.visibility !== 'hidden' && c.opacity !== '0' && !e.closest('[aria-hidden=true]'); };
+    const text = [...document.querySelectorAll('body *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !['OPTION', 'SCRIPT'].includes(e.tagName) && shown(e) && parseFloat(getComputedStyle(e).fontSize) < 16);
+    const taps = [...document.querySelectorAll('button, a[href], select, input:not([type=checkbox]):not([type=hidden])')].filter((e) => shown(e) && !e.closest('.site-foot') && e.getBoundingClientRect().height < 43.5);
+    const name = (e) => `${e.tagName}.${e.className}#${e.id}:${(e.textContent || '').trim().slice(0, 20)}`;
+    return { text: text.map(name).slice(0, 6), taps: taps.map(name).slice(0, 6), wide: document.documentElement.scrollWidth > innerWidth };
+  });
+  for (const th of ['starlight', 'harbor', 'hearth', 'arcade']) {
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const who of [U.grandma, U.tim]) {
+        await page.evaluate((th) => { const d = JSON.parse(localStorage.getItem('mockdb')); d.profile = d.profile || {}; d.profile.theme = th; localStorage.setItem('mockdb', JSON.stringify(d)); }, th);
+        await signInAt(who);
+        await onLilia();
+        for (const w of [320, 390]) {
+          await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(120);
+          if (who === U.grandma && w === 390) {
+            await page.screenshot({ path: path.join(S, `theme-${th}-${scheme}.png`) });
+            await page.locator('.card').filter({ has: page.locator('.foot.bought') }).first().evaluate((n) => n.scrollIntoView({ block: 'center' })).catch(() => {});
+            await page.screenshot({ path: path.join(S, `theme-${th}-${scheme}-cards.png`) });
+            await page.evaluate(() => scrollTo(0, 0));
+          }
+          const r = await small();
+          ok(!r.wide && !r.text.length && !r.taps.length, `${th} ${scheme} ${w}px (${who.displayName.split(' ')[0]}): no sideways scroll, text 16px+, targets 44px+ ${r.wide ? 'WIDE ' : ''}${r.text.join(' | ')} ${r.taps.join(' | ')}`);
+        }
+      }
+      const v = await page.evaluate(() => { const c = getComputedStyle(document.documentElement); return Object.fromEntries(['bg', 'surface', 'text', 'muted', 'accent', 'on-accent', 'badge', 'on-badge', 'bought', 'on-bought', 'pill', 'on-pill', 'on-header', 'header'].map((k) => [k, c.getPropertyValue('--' + k).trim()])); });
+      const pairs = [['text', 'bg'], ['text', 'surface'], ['muted', 'bg'], ['muted', 'surface'], ['on-accent', 'accent'], ['accent', 'surface'], ['on-badge', 'badge'], ['on-bought', 'bought'], ['on-pill', 'pill']];
+      const low = pairs.filter(([a, b]) => ratio(v[a], v[b]) < 4.5).map((p) => p.join('/'));
+      const head = v.header.match(/#[0-9A-Fa-f]{6}/g).slice(0, 2);   // the title sits over the darker end
+      ok(!low.length && head.every((h) => ratio(v['on-header'], h) >= 4.5), `${th} ${scheme}: text contrast is at least 4.5 ${low.join(' ')}`);
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 390, height: 844 });
+  await signInAt(U.lilia); await page.click('#lookBtn'); await page.click('#lookGrid [data-key=original]'); await page.click('#lookOk'); await page.waitForTimeout(500);
+  ok((await theme()) === '' && !(await page.evaluate(() => (JSON.parse(localStorage.getItem('mockdb')).profile || {}).theme)), 'choosing Original puts her list back as it was');
+
+  { const src = fs.readFileSync(path.join(__dirname, '..', 'wishlist', 'app.js'), 'utf8');
+    const pick = new Function(src.slice(src.indexOf('const word = (list)'), src.indexOf('// ---------- filters')) + 'return emojiFor;')();
+    ok(pick('Slicing Knife https://shop.kingarthurbaking.com/items/bread-knife') === '🎁', 'a knife from kingarthurbaking.com is not art supplies');
+    for (const [t, e] of [['Art set', '🎨'], ['Paint markers', '🎨'], ['Hoop earrings', '💍'], ['Sweatshirt', '👕'], ['AirPods', '🎧'], ['Gift cards', '💳'], ['Handbag', '👜'], ['Stanley tumbler', '🥤'], ['Spring rolls kit', '🎁']]) ok(pick(t) === e, `${t} gets ${e}, got ${pick(t)}`); }
 
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();

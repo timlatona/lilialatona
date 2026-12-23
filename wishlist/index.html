@@ -562,6 +562,11 @@
     .who .email { display: none; }
   }
 </style>
+<link rel="stylesheet" href="themes.css?v=1.46">
+<script>
+  // Wear the list's saved look from the first paint.
+  try { var l = new URLSearchParams(location.search).get('list') || localStorage.getItem('wishlist.list') || 'lilia'; var th = localStorage.getItem('wishlist.theme.' + l); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
+</script>
 </head>
 <body>
 
@@ -694,6 +699,8 @@
     <div id="items" class="grid"></div>
     <div id="empty" class="empty" hidden></div>
 
+    <section id="lookPanel" hidden><button id="lookBtn" class="btn small" type="button">🎨 Change look</button></section>
+
     <section id="accessPanel" class="panel" hidden>
       <h2>Who can see the list</h2>
       <div id="accessHome">
@@ -720,7 +727,7 @@
         <label>Organizer emails <span class="muted">(see picks, can reveal)</span><input name="lorganizers" autocapitalize="off"></label>
         <label>What they call the organizer <input name="llabel" placeholder="Mom" maxlength="30"></label>
         <label>Other owners <span class="muted">(optional; can add wishes and people)</span><input name="lowners" autocapitalize="off"></label>
-        <button class="btn primary" type="submit">Create list</button>
+        <button class="btn primary" type="submit">Next: pick a look</button>
       </form>
       <p><button class="btn small" type="button" id="syncLilia">Show Lilia's list in her family's menus</button></p>
     </section>
@@ -843,6 +850,15 @@
   </div>
 </dialog>
 
+<dialog id="lookDlg" aria-labelledby="lookTitle">
+  <form id="lookForm" class="lookbody">
+    <h2 id="lookTitle" tabindex="-1" autofocus></h2>
+    <p id="lookSub"></p>
+    <div class="lookgrid" id="lookGrid" role="group" aria-label="Looks"></div>
+    <div class="lookbtns"><button type="button" class="btn" id="lookCancel"></button><button type="submit" class="btn primary" id="lookOk"></button></div>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" role="status" hidden></div>
 
 <dialog id="filterDlg" aria-labelledby="filterTitle">
@@ -960,6 +976,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=1.44"></script>
+<script type="module" src="app.js?v=1.46"></script>
 </body>
 </html>
