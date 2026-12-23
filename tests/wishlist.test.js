@@ -1276,6 +1276,33 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await signInAt(U.lilia); await page.click('#lookBtn'); await page.click('#lookGrid [data-key=original]'); await page.click('#lookOk'); await page.waitForTimeout(500);
   ok((await theme()) === '' && !(await page.evaluate(() => (JSON.parse(localStorage.getItem('mockdb')).profile || {}).theme)), 'choosing Original puts her list back as it was');
 
+  // --- clear received gifts (v1.47) ---
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb'));
+    d.items.zbought = { title: 'ZZ bought gift', category: 'misc', created: 5, claim: { uid: 'u-gma', name: 'Grandma Test', status: 'bought', at: 1 } };
+    d.items.zplan = { title: 'ZZ only planned', category: 'misc', created: 4, claim: { uid: 'u-gma', name: 'Grandma Test', status: 'planning', at: 1 } };
+    delete d.profile.reveal; localStorage.setItem('mockdb', JSON.stringify(d)); });
+  await signInAt(U.lilia);
+  ok(await page.isHidden('#receivedPanel'), 'before the reveal there is no clear button (it would spoil the surprise)');
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mockdb')); d.profile.reveal = { on: true, at: Date.now(), by: 'u-tim' }; localStorage.setItem('mockdb', JSON.stringify(d)); });
+  await signInAt(U.grandma);
+  ok(await page.isHidden('#receivedPanel'), 'family never get the clear button');
+  await signInAt(U.lilia);
+  const nBought = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mockdb')).items).filter((i) => !i.idea && !i.removed && i.claim && i.claim.status === 'bought').length);
+  ok((await page.textContent('#receivedClear')).includes(String(nBought)), 'after the reveal Lilia can clear the bought gifts');
+  await page.click('#receivedClear'); await page.waitForTimeout(600);
+  const cleared = await page.evaluate(() => JSON.parse(localStorage.getItem('mockdb')).items);
+  ok(cleared.zbought.received && cleared.zbought.claim && !cleared.zbought.removed, 'a cleared gift keeps its claim and is not marked removed');
+  ok(!cleared.zplan.received, 'a gift only planned stays on the list');
+  ok(!(await page.textContent('#items')).includes('ZZ bought gift') && (await page.textContent('#items')).includes('ZZ only planned'), 'the bought gift leaves the list');
+  await page.click('#giftsBtn');
+  ok((await page.textContent('#paneGifts')).includes('ZZ bought gift'), 'and stays in Your gifts for thank-yous');
+  await page.click('#giftsClose');
+  await signInAt(U.grandma);
+  ok(!(await page.textContent('#items')).includes('ZZ bought gift') && !(await page.textContent('#items')).includes('took this off'), 'the giver gets no notice');
+  await signInAt(U.lilia);
+  await page.click('#receivedUndo'); await page.waitForTimeout(600);
+  ok((await page.textContent('#items')).includes('ZZ bought gift'), 'Put back returns it');
+
   { const src = fs.readFileSync(path.join(__dirname, '..', 'wishlist', 'app.js'), 'utf8');
     const pick = new Function(src.slice(src.indexOf('const word = (list)'), src.indexOf('// ---------- filters')) + 'return emojiFor;')();
     ok(pick('Slicing Knife https://shop.kingarthurbaking.com/items/bread-knife') === '🎁', 'a knife from kingarthurbaking.com is not art supplies');

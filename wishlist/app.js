@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.46',
+  number: '1.47',
   date: 'Dec 23',
-  whatsNew: 'Lists can now pick a look. Owners: see Change look at the bottom.',
+  whatsNew: 'After the reveal, owners can clear received gifts off the list.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -734,7 +734,7 @@ function refreshCats() {
 function renderChips() {
   if (!me) return;
   const counts = {};
-  for (const it of Object.values(items || {})) if (it && it.title && !it.removed) counts[catOf(it)] = (counts[catOf(it)] || 0) + 1;
+  for (const it of Object.values(items || {})) if (it && it.title && !it.removed && !it.received) counts[catOf(it)] = (counts[catOf(it)] || 0) + 1;
   if (filter !== 'all' && !CAT_LABEL[filter]) filter = 'all';
   const list = [{ key: 'all', label: 'All' },
     ...CATS.filter((c) => me.owner || counts[c.key] || c.key === filter).map((c) => ({ key: c.key, label: c.short || c.label }))];
@@ -880,7 +880,7 @@ function render() {
   const showClaims = !me.surprise;
   const hideTaken = showClaims && $('hideTaken').checked;
   const onlyMine = showClaims && $('onlyMine').checked;
-  const every = Object.entries(items).map(([id, it]) => ({ id, ...it })).filter((it) => it.title);
+  const every = Object.entries(items).map(([id, it]) => ({ id, ...it })).filter((it) => it.title && !it.received);   // received gifts live on only in Your gifts
   const all = every.filter((it) => !it.removed);
   const isMine = (it) => (it.claim && it.claim.uid === me.uid) || !!myPick(it);
   const held = (it) => !!it.claim || picksOf(it).length > 0;
@@ -925,6 +925,7 @@ function render() {
 
   renderTrackerButton();
   renderGiftsBtn();
+  renderReceived();
   renderRevealNudge();
   renderChips();
   renderTidy();
@@ -1133,9 +1134,32 @@ function renderGiftsBtn() {
   $('giftsPreview').textContent = g.bought.length ? `${plural(g.bought.length, 'gift', 'gifts')} from ${plural(g.people.length, 'person', 'people')}` : 'Nothing marked as bought yet';
   if ($('giftsDlg').open) renderGifts();
 }
+// ---------- clear received gifts ----------
+// After the reveal, owners can take bought gifts off the list in one tap. The claim is kept, so they stay in
+// Your gifts and the Gift tracker, and nobody gets a "took this off the list" notice. Open ideas stay.
+const receivable = () => Object.entries(items).filter(([, it]) => it && it.title && !it.received && !it.removed && !it.idea && it.claim && it.claim.status === 'bought');
+const received = () => Object.entries(items).filter(([, it]) => it && it.received);
+function renderReceived() {
+  const show = !!(me && me.owner && revealed()), n = show ? receivable().length : 0, done = show ? received().length : 0;
+  $('receivedPanel').hidden = !n && !done;
+  $('receivedClear').hidden = !n;
+  $('receivedClear').textContent = `Clear ${plural(n, 'received gift', 'received gifts')}`;
+  $('receivedUndo').hidden = !done;
+  $('receivedUndo').textContent = `Put back ${done} cleared`;
+}
+async function setReceived(rows, value) {
+  try { await Promise.all(rows.map(([id]) => update(dbRef(`items/${id}`), { received: value }))); }
+  catch (e) { alert(`That didn't save (${e.code || e.message}).`); }
+}
+$('receivedClear').addEventListener('click', () => {
+  const rows = receivable();
+  if (rows.length && confirm(`Take ${plural(rows.length, 'bought gift', 'bought gifts')} off the list? Nobody is notified, and they stay in Your gifts.`)) setReceived(rows, Date.now());
+});
+$('receivedUndo').addEventListener('click', () => setReceived(received(), null));
+
 // Everything the reveal needs to refresh when the profile data or the dialogs change.
 function renderRevealUi() {
-  renderGiftsBtn(); renderRevealNudge();
+  renderGiftsBtn(); renderRevealNudge(); renderReceived();
   if ($('trackerDlg').open) renderTracker();
   if ($('giftsDlg').open) renderGifts();
 }
@@ -1775,7 +1799,7 @@ function toast(msg, ms = 2600) {
 // Items someone chose to keep in Misc (catOk) are never offered again.
 // A guess only counts if this list actually has that category.
 const guessFor = (it) => { const k = guessCategory(it); return k && CAT_LABEL[k] ? k : null; };
-const tidyItems = () => Object.entries(items).map(([id, it]) => ({ id, ...it })).filter((it) => it.title && !it.removed && catOf(it) === 'misc' && !it.catOk);
+const tidyItems = () => Object.entries(items).map(([id, it]) => ({ id, ...it })).filter((it) => it.title && !it.removed && !it.received && catOf(it) === 'misc' && !it.catOk);
 
 function renderTidy() {
   const panel = $('tidyPanel');

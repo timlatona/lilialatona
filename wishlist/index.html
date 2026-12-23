@@ -326,6 +326,8 @@
   .nudge { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow-sm);
     font-size: .9rem; font-weight: 600; background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--surface)), var(--surface)); }
   .nudge > span:first-child { flex: 1; min-width: 0; }
+  #receivedPanel { flex-wrap: wrap; }
+  #receivedPanel > span:first-child { flex-basis: 12rem; }
   .nudge[hidden], .nudge [hidden] { display: none; }
   .nudgebtns { display: flex; gap: 6px; flex: none; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .listswitch { margin-top: 12px; position: relative; display: inline-flex; max-width: 100%; }
@@ -562,7 +564,7 @@
     .who .email { display: none; }
   }
 </style>
-<link rel="stylesheet" href="themes.css?v=1.46">
+<link rel="stylesheet" href="themes.css?v=1.47">
 <script>
   // Wear the list's saved look from the first paint.
   try { var l = new URLSearchParams(location.search).get('list') || localStorage.getItem('wishlist.list') || 'lilia'; var th = localStorage.getItem('wishlist.theme.' + l); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
@@ -662,6 +664,14 @@
         <button id="revealNudgeX" class="btn small ghost" type="button" aria-label="Dismiss">✕</button>
       </span>
     </div>
+
+    <section id="receivedPanel" class="nudge" hidden>
+      <span>Gifts that have arrived can come off the list. They stay in Your gifts.</span>
+      <span class="nudgebtns">
+        <button id="receivedClear" class="btn small primary" type="button"></button>
+        <button id="receivedUndo" class="btn small ghost" type="button"></button>
+      </span>
+    </section>
 
     <div class="quickrow">
       <button id="profileCard" class="sizes-btn" type="button" hidden>
@@ -976,6 +986,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=1.46"></script>
+<script type="module" src="app.js?v=1.47"></script>
 </body>
 </html>
