@@ -1212,6 +1212,11 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passed++
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => localStorage.removeItem('wishlist.list'));
 
+  { const src = fs.readFileSync(path.join(__dirname, '..', 'wishlist', 'app.js'), 'utf8');
+    const pick = new Function(src.slice(src.indexOf('const word = (list)'), src.indexOf('// ---------- filters')) + 'return emojiFor;')();
+    ok(pick('Slicing Knife https://shop.kingarthurbaking.com/items/bread-knife') === '🎁', 'a knife from kingarthurbaking.com is not art supplies');
+    for (const [t, e] of [['Art set', '🎨'], ['Paint markers', '🎨'], ['Hoop earrings', '💍'], ['Sweatshirt', '👕'], ['AirPods', '🎧'], ['Gift cards', '💳'], ['Handbag', '👜'], ['Stanley tumbler', '🥤'], ['Spring rolls kit', '🎁']]) ok(pick(t) === e, `${t} gets ${e}, got ${pick(t)}`); }
+
   ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   await browser.close(); started.server.close();
   console.log(`\n${passed} passed, ${failed} failed`);

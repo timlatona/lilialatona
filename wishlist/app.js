@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.44',
-  date: 'Dec 22',
-  whatsNew: 'Switching to Lilia’s list from the menu works.',
+  number: '1.45',
+  date: 'Dec 23',
+  whatsNew: 'Better picture icons for wishes without a photo.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -709,16 +709,18 @@ const retailersOf = (it) => [...new Map(linksOf(it).map((l) => retailerOf(l.href
 
 function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 
+// Whole words only (plural allowed): a web address like kingarthurbaking.com must not count as "art".
+const word = (list) => new RegExp(`\\b(?:${list})(?:e?s)?\\b`, 'i');
 const EMOJI = [
-  [/tumbler|cup|mug|bottle|stanley|owala/i, '🥤'], [/shoe|sneaker|boot|nike|adidas|ugg|crocs/i, '👟'],
-  [/makeup|lip|gloss|sephora|ulta|blush|mascara|skincare|serum|perfume/i, '💄'], [/book|novel/i, '📚'],
-  [/headphone|airpod|earbud|speaker|beats/i, '🎧'], [/hoodie|sweater|shirt|pants|leggings|lululemon|jacket|dress|top|tee\b|tees|cami|tank|pajama/i, '👕'],
-  [/journal|notebook|planner/i, '📓'], [/handmade|homemade/i, '💌'], [/hairspray|curl|refresh/i, '💇‍♀️'],
-  [/bag|purse|backpack|tote/i, '👜'], [/gift card|giftcard/i, '💳'], [/game|switch|playstation|xbox|lego|puzzle/i, '🎮'],
-  [/necklace|ring|bracelet|earring|jewel/i, '💍'], [/candle/i, '🕯️'], [/phone|ipad|tablet|laptop|watch/i, '📱'],
-  [/camera/i, '📷'], [/blanket|pillow|plush|squish|stuffed/i, '🧸'], [/art|paint|marker|sketch/i, '🎨'],
-  [/volleyball|ball|sport/i, '🏐'], [/hair|brush|dyson|straightener|curl/i, '💇‍♀️'],
-];
+  ['tumbler|cup|mug|bottle|stanley|owala', '🥤'], ['shoe|sneaker|boot|nike|adidas|ugg|crocs', '👟'],
+  ['makeup|lip|lipstick|lipgloss|gloss|sephora|ulta|blush|mascara|skincare|serum|perfume', '💄'], ['book|novel', '📚'],
+  ['headphone|airpod|earbud|speaker|beats', '🎧'], ['hoodie|sweater|sweatshirt|shirt|pant|sweatpant|legging|lululemon|jacket|dress|top|tee|cami|tank|pajama', '👕'],
+  ['journal|notebook|planner', '📓'], ['handmade|homemade', '💌'], ['hairspray|curl|curly|refresh', '💇‍♀️'],
+  ['bag|handbag|purse|backpack|tote', '👜'], ['gift ?card', '💳'], ['game|switch|playstation|xbox|lego|puzzle', '🎮'],
+  ['necklace|ring|bracelet|earring|jewelry|jewellery|jewel', '💍'], ['candle', '🕯️'], ['phone|iphone|ipad|tablet|laptop|watch', '📱'],
+  ['camera', '📷'], ['blanket|pillow|plush|plushie|squish|squishmallow|stuffed', '🧸'], ['art|paint|painting|marker|sketch|sketchbook', '🎨'],
+  ['volleyball|basketball|football|softball|ball|sport', '🏐'], ['hair|brush|hairbrush|dyson|straightener', '💇‍♀️'],
+].map(([list, emoji]) => [word(list), emoji]);
 const emojiFor = (t) => (EMOJI.find(([re]) => re.test(t)) || [, '🎁'])[1];
 
 // ---------- filters ----------
