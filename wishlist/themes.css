@@ -1,0 +1,123 @@
+/* Four looks for a wish list. A theme is one set of variables (light and dark); the header art is the only other difference.
+   Values come from the design. A list with no theme keeps the original style in index.html. */
+:root[data-theme="starlight"], [data-look="starlight"] { --bg: #FDF3F4; --surface: #FFFFFF; --text: #2B1B22; --muted: #6B5560; --border: #E3BFCB; --accent: #A31D56; --on-accent: #FFFFFF; --badge: #F9D3DF; --on-badge: #7A0F3D; --bought: #DCEFE6; --on-bought: #1B4B39; --header: linear-gradient(120deg, #101D48 0%, #1D3473 50%, #3F6BB0 85%, #86B6E2 100%); --on-header: #FFF6EC; --pill: #33467E; --on-pill: #FFF6EC; --r-card: 18px; --r-control: 999px; --r-small: 10px; --font-head: 'Fraunces', Georgia, serif; --font-body: 'DM Sans', Arial, sans-serif; --head-weight: 700; --bar: #101D48; --photo: #FFFFFF; }
+@media (prefers-color-scheme: dark) { :root[data-theme="starlight"], [data-look="starlight"] { --bg: #17132B; --surface: #251E3E; --text: #FBF1F4; --muted: #CDBFD0; --border: #62527C; --accent: #FF9EC0; --on-accent: #3A0A22; --badge: #F3C3D2; --on-badge: #5A0F31; --bought: #1E463E; --on-bought: #BFEBDD; --header: linear-gradient(120deg, #0A1230 0%, #142452 50%, #2A4A85 85%, #4E7DB3 100%); --on-header: #FFF6EC; --pill: #33416E; --on-pill: #FFF6EC; --r-card: 18px; --r-control: 999px; --r-small: 10px; --font-head: 'Fraunces', Georgia, serif; --font-body: 'DM Sans', Arial, sans-serif; --head-weight: 700; --bar: #0A1230; --photo: #FFFFFF; } }
+:root[data-theme="harbor"], [data-look="harbor"] { --bg: #EFF2F4; --surface: #FFFFFF; --text: #17212B; --muted: #465360; --border: #B9C3CC; --accent: #17596B; --on-accent: #FFFFFF; --badge: #FBE3B0; --on-badge: #4A3200; --bought: #DDEBE1; --on-bought: #1C4A2E; --header: #1D2A35; --on-header: #FFFFFF; --pill: #354652; --on-pill: #FFFFFF; --r-card: 10px; --r-control: 8px; --r-small: 6px; --font-head: 'Hanken Grotesk', Arial, sans-serif; --font-body: 'Hanken Grotesk', Arial, sans-serif; --head-weight: 700; --bar: #1D2A35; --photo: #FFFFFF; }
+@media (prefers-color-scheme: dark) { :root[data-theme="harbor"], [data-look="harbor"] { --bg: #10171D; --surface: #1B252D; --text: #EEF3F6; --muted: #B3C0CA; --border: #4A5B68; --accent: #7CC4D6; --on-accent: #06242C; --badge: #5A4512; --on-badge: #FFE3A3; --bought: #1D4430; --on-bought: #BFE8CC; --header: #223341; --on-header: #FFFFFF; --pill: #3C5161; --on-pill: #FFFFFF; --r-card: 10px; --r-control: 8px; --r-small: 6px; --font-head: 'Hanken Grotesk', Arial, sans-serif; --font-body: 'Hanken Grotesk', Arial, sans-serif; --head-weight: 700; --bar: #223341; --photo: #FFFFFF; } }
+:root[data-theme="hearth"], [data-look="hearth"] { --bg: #EFE6D3; --surface: #FFFBF2; --text: #2A2118; --muted: #5F5140; --border: #CDBB98; --accent: #24523C; --on-accent: #FFFBF2; --badge: #8C2B1E; --on-badge: #FFF6EA; --bought: #DCE7CF; --on-bought: #234428; --header: #1F4733; --on-header: #FFF6E3; --pill: #F6EAD0; --on-pill: #23402F; --r-card: 6px; --r-control: 4px; --r-small: 3px; --font-head: 'Bitter', Rockwell, Georgia, serif; --font-body: 'Source Sans 3', Arial, sans-serif; --head-weight: 700; --art-1: #1F4733; --bar: #1F4733; --photo: #FFFFFF; }
+@media (prefers-color-scheme: dark) { :root[data-theme="hearth"], [data-look="hearth"] { --bg: #1B1712; --surface: #292219; --text: #F7EFDF; --muted: #CFC0A5; --border: #66563E; --accent: #A9CFA0; --on-accent: #12291B; --badge: #A63D29; --on-badge: #FFF3E6; --bought: #2E452D; --on-bought: #D3EBC5; --header: #17382A; --on-header: #FFF6E3; --pill: #F0DFBC; --on-pill: #1F3A2B; --r-card: 6px; --r-control: 4px; --r-small: 3px; --font-head: 'Bitter', Rockwell, Georgia, serif; --font-body: 'Source Sans 3', Arial, sans-serif; --head-weight: 700; --art-1: #17382A; --bar: #17382A; --photo: #FFFFFF; } }
+:root[data-theme="arcade"], [data-look="arcade"] { --bg: #EEF1FF; --surface: #FFFFFF; --text: #1B1840; --muted: #4B4875; --border: #1B1840; --accent: #2B3FE0; --on-accent: #FFFFFF; --badge: #FF9A73; --on-badge: #2B0F04; --bought: #BDF0DC; --on-bought: #0C4A38; --header: #FFCB1F; --on-header: #1B1840; --pill: #1B1840; --on-pill: #FFFFFF; --r-card: 24px; --r-control: 16px; --r-small: 12px; --font-head: 'Lilita One', 'Arial Black', sans-serif; --font-body: 'Rubik', Arial, sans-serif; --head-weight: 400; --art-1: #2B3FE0; --art-2: #F2542D; --art-3: #0B8F76; --bar: #FFCB1F; --photo: #FFFFFF; }
+@media (prefers-color-scheme: dark) { :root[data-theme="arcade"], [data-look="arcade"] { --bg: #131130; --surface: #211E4D; --text: #FFFFFF; --muted: #C7C5EA; --border: #7B78C8; --accent: #FFD23F; --on-accent: #1B1840; --badge: #FF9A73; --on-badge: #2B0F04; --bought: #0F5A48; --on-bought: #C9FBE7; --header: #3A35C9; --on-header: #FFFFFF; --pill: #FFD23F; --on-pill: #1B1840; --r-card: 24px; --r-control: 16px; --r-small: 12px; --font-head: 'Lilita One', 'Arial Black', sans-serif; --font-body: 'Rubik', Arial, sans-serif; --head-weight: 400; --art-1: #FFD23F; --art-2: #FF7A52; --art-3: #35D6AE; --bar: #3A35C9; --photo: #FFFFFF; } }
+/* Map the tokens onto the names the rest of the app already uses. */
+:root[data-theme], [data-look]:not([data-look="original"]) {
+  --ink: var(--text); --line: var(--border); --berry: var(--accent); --pine: var(--on-bought); --pine-soft: var(--bought); --gold: var(--badge);
+  --surface-2: color-mix(in srgb, var(--text) 6%, var(--surface)); --radius: var(--r-card); --display: var(--font-head); --sans: var(--font-body);
+}
+[data-look="original"] { --bg: #fbf7f2; --surface: #fff; --text: #2a1f1d; --muted: #7a6b62; --border: #ebe2d6; --accent: #b4232f; --on-accent: #fff; --badge: #c9973a; --header: linear-gradient(120deg, #0d1b3e 0%, #1a3570 45%, #3f73b8 78%, #8fbfe8 100%); --on-header: #fff7ee; --r-card: 18px; --r-control: 999px; --r-small: 10px; --font-head: "Fraunces", Georgia, serif; --head-weight: 700; --ink: var(--text); --line: var(--border); --berry: var(--accent); }
+@media (prefers-color-scheme: dark) { [data-look="original"] { --bg: #13100e; --surface: #1e1915; --text: #f5ede3; --muted: #b0a194; --border: #342b24; --accent: #e25563; --on-accent: #1a0d0b; --badge: #e4b65c; } }
+
+/* ---------- picker (used by every list, themed or not) ---------- */
+.lookbody { padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 14px; background: var(--bg); color: var(--ink); }
+.lookbody p { margin: 0; font-size: 1.1rem; color: var(--muted); }
+.lookgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lookopt { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.lookopt[aria-pressed="true"] { border-color: var(--berry); box-shadow: 0 0 0 2px var(--berry); }
+.lookopt b { font-size: 1.1rem; }
+.lookopt small { font-size: 1rem; color: var(--muted); line-height: 1.3; }
+.lookprev { display: block; overflow: hidden; border-radius: var(--r-small); background: var(--bg); border: 1px solid var(--border); }
+.lookprev .lp-head { display: block; position: relative; overflow: hidden; height: 60px; background: var(--header); color: var(--on-header); }
+.lookprev .lp-head svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lookprev .lp-head span { position: absolute; left: 10px; top: 12px; font: var(--head-weight) 27px/32px var(--font-head); }
+.lookprev .lp-body { display: flex; flex-direction: column; gap: 7px; padding: 8px; }
+.lookprev .lp-chips { display: flex; gap: 5px; }
+.lookprev .lp-chips i { flex: 1; height: 13px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); }
+.lookprev .lp-chips i:first-child { background: var(--accent); border-color: var(--accent); }
+.lookprev .lp-card { display: flex; gap: 7px; align-items: center; padding: 6px; border: 1px solid var(--border); border-radius: calc(var(--r-card) * .55); background: var(--surface); }
+.lookprev .lp-card i { width: 26px; height: 26px; border-radius: calc(var(--r-small) * .55); background: var(--badge); }
+.lookprev .lp-card u { flex: 1; height: 6px; border-radius: 3px; background: var(--text); }
+.lookbtns { display: flex; gap: 12px; }
+.lookbtns .btn { min-height: 52px; font-size: 1.1rem; }
+.lookbtns .btn.primary { flex: 1; }
+#lookPanel { margin-top: 28px; text-align: center; }
+@media (max-width: 600px) { #lookDlg form::before { display: none; } }
+
+/* ---------- themed lists ----------
+   Everything below applies only once a list has a theme. Components use variables only. */
+:root[data-theme] body { font-family: var(--sans); font-size: 16px; line-height: 1.4; }
+:root[data-theme] .snow { display: none; }
+:root[data-theme] .hero { background: var(--header); color: var(--on-header); padding: max(32px, env(safe-area-inset-top)) 16px 24px; }
+:root[data-theme] .heroart { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+:root[data-theme] .hero-inner { text-shadow: none; display: flex; flex-direction: column; gap: 14px; }
+:root[data-theme] .topline { display: contents; }
+:root[data-theme] .who { order: 0; padding: 0; flex: none; justify-content: flex-start; font-size: 16px; opacity: 1; }
+:root[data-theme] h1 { order: 1; margin: 0; font-size: 34px; line-height: 1.15; font-weight: var(--head-weight); letter-spacing: 0; }
+:root[data-theme] h1 em { font: inherit; color: inherit; }
+:root[data-theme] .pills { order: 2; flex-direction: column; align-items: flex-start; gap: 8px; }
+:root[data-theme] .subtitle { order: 3; font-size: 16px; opacity: 1; }
+:root[data-theme] .countdown { min-height: 40px; padding: 6px 14px; font-size: 16px; font-weight: 600; border: 0; border-radius: var(--r-control); background: var(--pill); color: var(--on-pill); }
+:root[data-theme] .countdown strong { font-weight: 800; }
+:root[data-theme] body:has(#list[hidden]) .hero { padding-bottom: 64px; }
+:root[data-theme] main { max-width: 1100px; padding-top: 16px; }
+
+:root[data-theme] .listswitch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin: 0 0 16px; padding: 8px 14px 8px 10px; border: 1.5px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+:root[data-theme] .listswitch::after { content: none; }
+:root[data-theme] .listswitch select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; font-size: 16px; }
+:root[data-theme] .listswitch:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ls-av { flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent); font-size: 20px; font-weight: 700; }
+.ls-name { flex: 1; min-width: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.ls-go { color: var(--accent); font-weight: 700; }
+
+:root[data-theme] .toolbar { position: static; margin: 0 0 8px; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-theme] #chips { flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+:root[data-theme] .chip { min-height: 44px; min-width: 44px; padding: 0 14px; font-size: 16px; font-weight: 600; border: 1.5px solid var(--border); border-radius: var(--r-control); background: var(--surface); color: var(--text); }
+:root[data-theme] .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+:root[data-theme] .btn { min-height: 48px; font-size: 17px; border-radius: var(--r-control); border: 1.5px solid var(--border); box-shadow: none; }
+:root[data-theme] .btn.small { min-height: 44px; font-size: 16px; padding: 6px 14px; }
+:root[data-theme] .btn.primary, :root[data-theme] .btn.green { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+:root[data-theme] .btn.soft { color: var(--accent); border-color: var(--accent); }
+:root[data-theme] .btn.ghost { border-color: transparent; }
+:root[data-theme] .btn.block { width: 100%; font-size: 17px; }
+:root[data-theme] .fab { box-shadow: var(--shadow-lg); }
+:root[data-theme] .who button, :root[data-theme] .filterbtn, :root[data-theme] .newpill, :root[data-theme] .optionsbtn, :root[data-theme] .linkrow-edit .x { min-height: 44px; min-width: 44px; font-size: 16px; }
+:root[data-theme] .filterbtn, :root[data-theme] .newpill, :root[data-theme] .optionsbtn { border-radius: var(--r-control); }
+:root[data-theme] .switch { min-height: 44px; font-size: 16px; }
+:root[data-theme] .switch input { background: color-mix(in srgb, var(--muted) 40%, var(--surface)); }
+:root[data-theme] .switch input:checked { background: var(--accent); }
+:root[data-theme] .sizes-btn { min-height: 56px; border-radius: var(--r-card); }
+:root[data-theme] input[type=email], :root[data-theme] input[type=url], :root[data-theme] input[type=number], :root[data-theme] input:not([type]), :root[data-theme] select, :root[data-theme] textarea { font-size: 16px; min-height: 44px; border-radius: var(--r-control); }
+:root[data-theme] .listswitch select { min-height: 100%; }
+:root[data-theme] textarea { border-radius: var(--r-small); }
+:root[data-theme] .site-foot a, :root[data-theme] summary { display: inline-flex; align-items: center; min-height: 44px; }
+
+:root[data-theme] :is(.newlist label, .favrow, .muted, .err, .sizes-btn b, .sizes-btn small, .stats .count, .stats .hint, .switches, .occasion, .notes, .cathint, .status, .status.taken, .picks, .picks-empty, .notice, .site-foot, .whats-new, .nudge, .tidybar b, .tidybar small, .trackersum, .trackeropen, .tgroup h3 small, .trow .tt, .trow .tn, .badge, .newtag, .ribbon, .pricetag, .giftshead, .tidyhead, .favhead, .favrow .fq, .tabcount, .ask .askkicker, .linkhint, a.linkrow .host, .links-edit > label, dialog label, dl.sizes, dl.sizes dt, .toast, .tidyrow select, #shareText, .pic.none .store, .profile dl) { font-size: 16px; }
+:root[data-theme] .ask .askkicker { color: var(--muted); }
+
+:root[data-theme] .stats .count { font-size: 18px; }
+:root[data-theme] .grid { gap: 16px; }
+:root[data-theme] .card { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 12px 14px; padding: 12px; border: 1.5px solid var(--border); border-radius: var(--r-card); box-shadow: none; overflow: hidden; }
+:root[data-theme] .card:not(:has(.foot)) { padding-bottom: 6px; }
+:root[data-theme] .card.mine { border-color: var(--border); box-shadow: none; }
+:root[data-theme] .card.removed { border-style: dashed; border-color: var(--accent); }
+:root[data-theme] .card:hover { transform: none; box-shadow: none; }
+:root[data-theme] .pic { flex: none; width: 104px; height: 124px; aspect-ratio: auto; margin: 0; border: 0; border-radius: var(--r-small); background: var(--photo); }
+:root[data-theme] .pic img { padding: 4px; }
+:root[data-theme] .pic.none .store { display: none; }
+:root[data-theme] .pic.none .emoji { font-size: 2.4rem; }
+:root[data-theme] .g0, :root[data-theme] .g1, :root[data-theme] .g2, :root[data-theme] .g3, :root[data-theme] .g4 { background: var(--bought); }
+:root[data-theme] .stamp span { font-size: 16px; padding: 2px 6px; letter-spacing: .04em; border-radius: var(--r-small); color: var(--accent); border-color: var(--accent); background: var(--surface); }
+:root[data-theme] .body { flex: 1 1 0; min-width: 0; padding: 0; gap: 0; align-items: flex-start; }
+:root[data-theme] .card h3 { font-size: 19px; line-height: 1.25; font-weight: 700; }
+:root[data-theme] .badge-rank { margin: 0 6px 6px 0; padding: 2px 9px; border-radius: var(--r-small); background: var(--badge); color: var(--on-badge); font-weight: 700; }
+:root[data-theme] .view { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: 16px; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+:root[data-theme] .price { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; }
+:root[data-theme] .foot { flex: 0 0 100%; padding: 0; gap: 8px; }
+:root[data-theme] .foot.bought { flex-wrap: nowrap; min-height: 48px; padding: 0 4px 0 12px; border-radius: var(--r-control); background: var(--bought); color: var(--on-bought); }
+:root[data-theme] .foot.bought .status { flex: 1; font-size: 17px; font-weight: 700; color: inherit; }
+:root[data-theme] .foot.bought .mine-bar { flex: none; }
+:root[data-theme] .foot.bought .btn { background: transparent; border: 0; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+:root[data-theme] .owner { flex: 0 0 100%; margin: -4px 0 0; padding: 0; }
+:root[data-theme] .art [fill="#b4232f"], :root[data-theme] .art [fill="#d33a47"] { fill: var(--accent); }
+:root[data-theme] .art [fill="#c9973a"] { fill: var(--badge); }
+:root[data-theme] .art [stroke="#c9973a"], :root[data-theme] .art [stroke="#7a1622"] { stroke: var(--accent); }
+:root[data-theme] dialog h2 { font-weight: var(--head-weight); }

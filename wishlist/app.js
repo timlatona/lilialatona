@@ -20,9 +20,9 @@ const db = getDatabase(app);
 // Must match the owner emails in the database rules.
 // Bump with every change, and say what's new in a few words.
 const VERSION = {
-  number: '1.45',
+  number: '1.46',
   date: 'Dec 23',
-  whatsNew: 'Better picture icons for wishes without a photo.',
+  whatsNew: 'Lists can now pick a look. Owners: see Change look at the bottom.',
 };
 
 // Everything that makes this list "Lilia's" lives here, so a list for someone else only needs a different
@@ -317,6 +317,38 @@ if ('IntersectionObserver' in window) {
     .observe(document.querySelector('.hero'));
 }
 
+// ---------- themes ----------
+// A list's look is saved at profile/theme (no theme = the original look). The variables live in themes.css.
+const LOOKS = [['starlight', 'Starlight', 'Soft and starry'], ['harbor', 'Harbor', 'Clean and simple'], ['hearth', 'Hearth', 'Warm and classic'], ['arcade', 'Arcade', 'Bold and bright']];
+// Header art for each theme (the only thing that differs besides the variables in themes.css).
+const THEME_ART = {"starlight": ["viewBox=\"0 0 390 200\" preserveAspectRatio=\"xMaxYMid slice\" fill=\"#FFF6EC\" fill-opacity=\"0.85\"", "<circle cx=\"24\" cy=\"18\" r=\"1.2\"/><circle cx=\"70\" cy=\"10\" r=\"1\"/><circle cx=\"118\" cy=\"22\" r=\"1.4\"/><circle cx=\"170\" cy=\"12\" r=\"1\"/><circle cx=\"214\" cy=\"26\" r=\"1.6\"/><circle cx=\"262\" cy=\"14\" r=\"1.1\"/><circle cx=\"330\" cy=\"30\" r=\"1.6\"/><circle cx=\"340\" cy=\"18\" r=\"1.3\"/><circle cx=\"372\" cy=\"52\" r=\"1.6\"/><circle cx=\"318\" cy=\"82\" r=\"1.2\"/><circle cx=\"356\" cy=\"104\" r=\"2\"/><circle cx=\"296\" cy=\"118\" r=\"1.2\"/><circle cx=\"330\" cy=\"146\" r=\"1.5\"/><circle cx=\"376\" cy=\"138\" r=\"1.2\"/><circle cx=\"304\" cy=\"176\" r=\"1.8\"/><circle cx=\"352\" cy=\"184\" r=\"1.2\"/><circle cx=\"262\" cy=\"190\" r=\"1.2\"/><circle cx=\"208\" cy=\"186\" r=\"1\"/><circle cx=\"150\" cy=\"192\" r=\"1.3\"/><circle cx=\"90\" cy=\"188\" r=\"1\"/><circle cx=\"36\" cy=\"192\" r=\"1.3\"/><circle cx=\"284\" cy=\"66\" r=\"1\"/><path d=\"M354 40l2.500 8.500 8.500 2.500-8.500 2.500-2.500 8.500-2.500-8.500-8.500-2.500 8.500-2.500zM312 134l1.800 6 6 1.800-6 1.800-1.800 6-1.800-6-6-1.800 6-1.800z\"/>"], "harbor": ["viewBox=\"0 0 390 200\" preserveAspectRatio=\"xMaxYMid slice\" fill=\"none\" stroke=\"#7FA3B5\" stroke-opacity=\"0.38\" stroke-width=\"1.5\"", "<g transform=\"translate(36 16)\"><path d=\"M322 96c4-20 26-30 42-20s16 34 2 44-48-2-44-24z\"/><path d=\"M304 98c2-32 38-50 64-36s26 54 4 70-70 2-68-34z\"/><path d=\"M285 100c0-46 52-70 88-52s38 76 6 98-94 6-94-46z\"/><path d=\"M264 102c-2-60 66-92 114-68s50 98 8 126-120 10-122-58z\"/></g>"], "hearth": ["viewBox=\"0 0 390 200\" preserveAspectRatio=\"xMaxYMid slice\"", "<defs><linearGradient id=\"plaidfade-hearth\"><stop offset=\"0.62\" style=\"stop-color:var(--art-1)\" stop-opacity=\"0.78\"/><stop offset=\"0.88\" style=\"stop-color:var(--art-1)\" stop-opacity=\"0\"/></linearGradient></defs><rect x=\"-6\" y=\"0\" width=\"30\" height=\"200\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"46\" y=\"0\" width=\"2\" height=\"200\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"52\" y=\"0\" width=\"5\" height=\"200\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"72\" y=\"0\" width=\"30\" height=\"200\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"124\" y=\"0\" width=\"2\" height=\"200\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"130\" y=\"0\" width=\"5\" height=\"200\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"150\" y=\"0\" width=\"30\" height=\"200\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"202\" y=\"0\" width=\"2\" height=\"200\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"208\" y=\"0\" width=\"5\" height=\"200\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"228\" y=\"0\" width=\"30\" height=\"200\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"280\" y=\"0\" width=\"2\" height=\"200\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"286\" y=\"0\" width=\"5\" height=\"200\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"306\" y=\"0\" width=\"30\" height=\"200\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"358\" y=\"0\" width=\"2\" height=\"200\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"364\" y=\"0\" width=\"5\" height=\"200\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"384\" y=\"0\" width=\"30\" height=\"200\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"436\" y=\"0\" width=\"2\" height=\"200\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"442\" y=\"0\" width=\"5\" height=\"200\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"0\" y=\"-14\" width=\"390\" height=\"30\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"0\" y=\"38\" width=\"390\" height=\"2\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"0\" y=\"44\" width=\"390\" height=\"5\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"0\" y=\"64\" width=\"390\" height=\"30\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"0\" y=\"116\" width=\"390\" height=\"2\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"0\" y=\"122\" width=\"390\" height=\"5\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect x=\"0\" y=\"142\" width=\"390\" height=\"30\" fill=\"#0B2418\" fill-opacity=\"0.42\"/><rect x=\"0\" y=\"194\" width=\"390\" height=\"2\" fill=\"#E3B65B\" fill-opacity=\"0.42\"/><rect x=\"0\" y=\"200\" width=\"390\" height=\"5\" fill=\"#A63D29\" fill-opacity=\"0.5\"/><rect width=\"390\" height=\"200\" fill=\"url(#plaidfade-hearth)\"/>"], "arcade": ["viewBox=\"0 0 390 200\" preserveAspectRatio=\"xMaxYMid slice\"", "<circle cx=\"356\" cy=\"30\" r=\"34\" style=\"fill:var(--art-1)\"/><path d=\"M390 82v64a64 64 0 0 1-64-64z\" style=\"fill:var(--art-2)\"/><path d=\"M322 200l32-46 32 46z\" style=\"fill:var(--art-3)\"/>"]};
+const validTheme = (t) => (LOOKS.some(([k]) => k === t) ? t : '');
+const themed = () => !!document.documentElement.dataset.theme;
+const headerArt = (t) => (t ? `<svg class="heroart" aria-hidden="true" ${THEME_ART[t][0]}>${THEME_ART[t][1]}</svg>` : '');
+const FONTS = { starlight: 'family=Fraunces:opsz,wght@9..144,700&family=DM+Sans:wght@400..800', harbor: 'family=Hanken+Grotesk:wght@400..800',
+  hearth: 'family=Bitter:wght@700&family=Source+Sans+3:wght@400..800', arcade: 'family=Lilita+One&family=Rubik:wght@400..800' };
+function loadFont(t) {
+  if (!FONTS[t] || document.getElementById('font-' + t)) return;
+  const l = Object.assign(document.createElement('link'), { id: 'font-' + t, rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?${FONTS[t]}&display=swap` });
+  document.head.append(l);
+}
+function paintBar() {   // the phone's status bar colour follows the header
+  const bar = themed() ? getComputedStyle(document.documentElement).getPropertyValue('--bar').trim() : '';
+  document.querySelector('meta[name=theme-color]').content = bar || '#0f1f45';
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBar);
+function paintTheme(name) {
+  const t = validTheme(name), was = document.documentElement.dataset.theme || '';
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  const hero = document.querySelector('.hero');
+  hero.querySelector('.heroart')?.remove();
+  if (t) { hero.insertAdjacentHTML('afterbegin', headerArt(t)); loadFont(t); }
+  paintBar();
+  return t !== was;
+}
+
+paintTheme(document.documentElement.dataset.theme || '');
+
 // ---------- countdowns ----------
 // Both pills show together, the one coming up soonest first: Lilia's birthday (Oct 18) all year
 // round, and Christmas once it's within 75 days. Change the numbers to show either earlier or later.
@@ -334,7 +366,13 @@ function renderCountdowns() {
     { key: 'birthday', days: until(LIST.birthday.month, LIST.birthday.day), text: (n) => (n === 0 ? `🎂 Happy birthday, ${LIST.name}!` : `🎂 ${plural(n)} until ${LIST.name}’s birthday`) },
     { key: 'christmas', days: until(11, 25), text: (n) => (n === 0 ? '🎄 Merry Christmas!' : `🎄 ${plural(n)} until Christmas`) },
   ].filter((e) => e.days <= COUNTDOWN_DAYS[e.key]).sort((x, y) => x.days - y.days);   // soonest first
-  $('countdowns').replaceChildren(...events.map((e) => el('span', { className: 'countdown' }, el('span', { textContent: e.text(e.days) }))));
+  // Themed lists drop the emoji and put the number in bold.
+  const words = (t) => {
+    if (!themed()) return [t];
+    const [, before, num, after] = t.replace(/^\S+ /, '').match(/^(.*?)(\d+ days?)?(.*)$/);
+    return num ? [before, el('strong', { textContent: num }), after] : [before + after];
+  };
+  $('countdowns').replaceChildren(...events.map((e) => el('span', { className: 'countdown' }, el('span', {}, ...words(e.text(e.days))))));
 }
 renderCountdowns();
 
@@ -433,6 +471,8 @@ function startList(user, email) {
     || (ids.length === 1 ? ids[0] : '')                                  // then the only one they're on
     || ids[0] || 'lilia';
   setList(id);
+  paintTheme(store('wishlist.theme.' + id) || '');
+  renderCountdowns();
   if (!DBP) { beginList(user, email); renderListSwitch(); return; }
   // Someone else's list: its settings (name, owners, birthday...) come from the database first.
   let started = false;
@@ -448,6 +488,44 @@ function startList(user, email) {
     readOnce('profile/reveal').then(() => { if (me && me.email === email) { canSeeLilia = true; renderListSwitch(); } }, () => {});
   }, () => { $('deniedEmail').textContent = email; show('denied'); }));
 }
+
+// ---------- pick a look ----------
+const lookDlg = $('lookDlg');
+let lookDone = null, lookPick = '';
+function choose(key) {
+  lookPick = key; lookDlg.dataset.look = key; loadFont(key);
+  for (const b of $('lookGrid').children) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+}
+function openLook({ title, sub, ok, cancel, current, original, done }) {
+  $('lookTitle').textContent = title; $('lookSub').textContent = sub; $('lookOk').textContent = ok; $('lookCancel').textContent = cancel;
+  const options = original ? [...LOOKS, ['original', 'Original', 'How it looks today']] : LOOKS;
+  $('lookGrid').replaceChildren(...options.map(([key, name, blurb]) => {
+    loadFont(key);
+    const prev = el('span', { className: 'lookprev', ariaHidden: 'true' });
+    prev.dataset.look = key;
+    prev.innerHTML = `<span class="lp-head">${headerArt(validTheme(key)).replace(/plaidfade-hearth/g, 'plaidfade-prev')}<span>Aa</span></span><span class="lp-body"><span class="lp-chips"><i></i><i></i><i></i></span><span class="lp-card"><i></i><u></u></span></span>`;
+    const b = el('button', { className: 'lookopt', type: 'button' }, prev, el('b', { textContent: name }), el('small', { textContent: blurb }));
+    b.dataset.key = key;
+    b.addEventListener('click', () => choose(key));
+    return b;
+  }));
+  lookDone = done;
+  choose(current);
+  lookDlg.showModal();
+}
+$('lookCancel').addEventListener('click', () => lookDlg.close());
+$('lookForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('lookOk').disabled = true;
+  try { await lookDone(lookPick); lookDlg.close(); }
+  catch (err) { alert(`That didn't save (${err.code || err.message}).`); }
+  finally { $('lookOk').disabled = false; }
+});
+$('lookBtn').addEventListener('click', () => openLook({
+  title: 'Change look', sub: 'Everyone who opens this list will see it.', ok: 'Save', cancel: 'Cancel', original: true,
+  current: validTheme(profile && profile.theme) || 'original',
+  done: (key) => (key === 'original' ? remove(dbRef('profile/theme')) : set(dbRef('profile/theme'), key)),
+}));
 
 // ---------- creating lists (only Tim; the database rules enforce it) ----------
 const SUPER = 'latona@gmail.com';
@@ -472,14 +550,19 @@ $('newList').addEventListener('submit', async (e) => {
   const owners = [...new Set([SUPER, surprise, ...organizers, ...emailList(f.lowners.value)])];
   const [obj, poss] = PRONOUNS[f.lpronoun.value];
   const keyed = (list) => Object.fromEntries(list.map((m) => [toKey(m), true]));
+  const form = e.target;
+  const create = async (theme) => {
   try {
     if (await readOnce(`lists/${id}/meta`)) return alert(`There is already a list called “${id}”.`);
     await set(ref(db, `lists/${id}/meta`), { name, obj, poss, organizerLabel: f.llabel.value.trim() || 'the organizer', surpriseFor: surprise,
       owners: keyed(owners), organizers: keyed(organizers), birthday: { month: Number(f.lmonth.value), day: Number(f.lday.value) } });
     for (const m of owners) await set(ref(db, `memberships/${toKey(m)}/${id}`), { name, role: 'owner', mine: m === surprise });
-    e.target.reset();
+    await set(ref(db, `lists/${id}/profile/theme`), theme);
+    form.reset();
     toast(`${name}’s list is ready`);
   } catch (err) { alert(`That didn't save (${err.code || err.message}). Are the new database rules published?`); }
+  };
+  openLook({ title: 'Pick a look', sub: 'Choose how the new list will look.', ok: 'Create list', cancel: 'Back', current: 'harbor', done: create });
 });
 // Lilia's family were added on the home page, which doesn't write memberships/. This fills them in.
 $('syncLilia').addEventListener('click', async () => {
@@ -505,6 +588,21 @@ function renderListSwitch() {
   row.hidden = sorted.length < 2;
   sel.replaceChildren(...sorted.map(([id, m]) => new Option(label(id, m), id)));
   sel.value = LIST_ID;
+  row.querySelectorAll('.ls-av, .ls-name, .ls-go').forEach((n) => n.remove());
+  if (themed()) {
+    const mine = opts.get(LIST_ID), name = mine.name || LIST.name;
+    row.prepend(el('span', { className: 'ls-av', ariaHidden: 'true', textContent: name.charAt(0).toUpperCase() }),
+      el('span', { className: 'ls-name', ariaHidden: 'true', textContent: label(LIST_ID, mine) }), el('span', { className: 'ls-go', ariaHidden: 'true', textContent: 'Switch list ▾' }));
+    $('list').prepend(row);
+  } else document.querySelector('.hero-inner').append(row);
+}
+// Re-draw what differs between the original look and a themed one.
+function applyTheme(name) {
+  const changed = paintTheme(name);
+  store('wishlist.theme.' + LIST_ID, validTheme(name));
+  if (!changed) return;
+  renderCountdowns();
+  if (me) { renderListSwitch(); render(); }
 }
 $('listSwitch').addEventListener('change', (e) => { store('wishlist.list', e.target.value); location.reload(); });
 
@@ -558,6 +656,7 @@ function beginList(user, email) {
   unsubs.push(onValue(dbRef('profile'), (snap) => {
     profile = snap.val() || {};
     profileDenied = false;
+    applyTheme(profile.theme);
     refreshCats(); renderChips();
     renderProfile();
     renderAsk();
@@ -600,6 +699,7 @@ function setupChrome() {
   $('accessPanel').hidden = !me.owner;
   renderListAccess();
   $('adminPanel').hidden = me.email !== SUPER;
+  $('lookPanel').hidden = !me.owner;
   $('hideTakenWrap').hidden = me.surprise; $('onlyMineWrap').hidden = me.surprise;
   $('onlyMine').checked = false;
   $('hideTaken').checked = store('wishlist.hideTaken') === '1';
@@ -1235,7 +1335,7 @@ function linkControl(it) {
   if (ls.length === 0) return null;
   if (ls.length === 1) {
     return el('a', { className: 'view', href: ls[0].href, target: '_blank', rel: 'noopener noreferrer',
-      textContent: `View on ${ls[0].host} ↗` });
+      textContent: themed() ? storeName(ls[0].href) : `View on ${ls[0].host} ↗` });
   }
   const b = el('button', { className: 'optionsbtn', type: 'button', textContent: `🔗 ${ls.length} options ›` });
   b.addEventListener('click', () => openLinks(it));
@@ -1285,19 +1385,24 @@ function card(it, showClaims) {
     i.addEventListener('error', placeholder);
     pic.append(i);
   } else placeholder();
-  if (it.pin) pic.append(el('span', { className: 'ribbon pin', textContent: `#${it.pin} favorite` }));
-  else if (rankOf(it) === 'must') pic.append(el('span', { className: 'ribbon ' + rankOf(it), textContent: RANKS[rankOf(it)] }));
-  if (isNewItem(it)) pic.append(el('span', { className: 'newtag', textContent: 'New' }));
-  else if (isUpdatedItem(it)) pic.append(el('span', { className: 'newtag upd', textContent: 'Updated' }));
-  if (it.price) pic.append(el('span', { className: 'pricetag', textContent: it.price }));
+  // Badges and price sit on the picture originally, and in the text column on themed lists.
+  const t = themed(), badges = [];
+  const badge = (cls, themedCls, text) => (t ? badges.push(el('span', { className: 'badge badge-rank ' + themedCls, textContent: text })) : pic.append(el('span', { className: cls, textContent: text })));
+  if (it.pin) badge('ribbon pin', 'pin', `#${it.pin} favorite`);
+  else if (rankOf(it) === 'must') badge('ribbon ' + rankOf(it), rankOf(it), t ? 'Must have' : RANKS[rankOf(it)]);
+  if (isNewItem(it)) badge('newtag', 'new', 'New');
+  else if (isUpdatedItem(it)) badge('newtag upd', 'upd', 'Updated');
+  if (it.price && !t) pic.append(el('span', { className: 'pricetag', textContent: it.price }));
   if (taken) pic.append(el('div', { className: 'stamp' }, el('span', { textContent: it.removed ? 'Removed' : 'Taken' })));
 
+  const about = [t ? null : CAT_LABEL[catOf(it)] || titleize(catOf(it)), OCCASIONS[it.occasion], it.idea ? 'Open idea' : null].filter(Boolean).join(' · ');
   const body = el('div', { className: 'body' },
-    el('span', { className: 'occasion', textContent:
-      [CAT_LABEL[catOf(it)] || titleize(catOf(it)), OCCASIONS[it.occasion], it.idea ? 'Open idea' : null].filter(Boolean).join(' · ') }),
+    badges.length ? el('div', {}, ...badges) : null,
+    about ? el('span', { className: 'occasion', textContent: about }) : null,
     el('h3', { textContent: it.title }),
     it.notes ? el('div', { className: 'notes', textContent: it.notes }) : null,
-    linkControl(it));
+    linkControl(it),
+    t && it.price ? el('p', { className: 'price', textContent: it.price }) : null);
 
   const pickedByMe = showClaims && it.idea && !!myPick(it);
   const node = el('article', { className: 'card' + (mine || pickedByMe ? ' mine' : '') + (taken ? ' taken' : '') + (it.removed ? ' removed' : '') }, pic, body);
@@ -1322,6 +1427,7 @@ function claimFoot(it, mine, taken) {
   }
   if (mine) {
     const bought = it.claim.status === 'bought';
+    if (bought) foot.classList.add('bought');
     foot.append(el('span', { className: 'status mine', textContent: bought ? '✓ You bought this' : "🎁 You're getting this" }));
     const bar = el('div', { className: 'mine-bar' });
     if (!bought) bar.append(btn('Mark bought', 'small green', () => update(claimRef, { status: 'bought' })));
@@ -1338,7 +1444,7 @@ function claimFoot(it, mine, taken) {
       if (confirm(`Clear ${who}'s claim on “${it.title}”? They won't be told.`)) return remove(claimRef);
     }));
   } else {
-    const b = btn("I'll get this", 'primary block', () => claim(it, b));
+    const b = btn(themed() ? 'I’m buying this' : "I'll get this", 'primary block', () => claim(it, b));
     foot.append(b);
   }
   return foot;
